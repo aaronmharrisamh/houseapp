@@ -1,0 +1,93 @@
+/* Lightweight first view. The perspective drawing moves as a single layer. */
+#welcome {
+  --ink: #132843; --muted: #516882; --blue: #0869d9;
+  position: fixed; inset: 0; z-index: 42; isolation: isolate;
+  overflow: auto; display: grid; padding: 28px 22px; box-sizing: border-box;
+  color: var(--ink); color-scheme: light; letter-spacing: -.012em;
+  background: radial-gradient(ellipse at 52% 4%, #99cafa 0, #559be6 42%, #2966b0 76%, #163e77 110%);
+}
+#welcome *, #welcome *::before, #welcome *::after { box-sizing: border-box; }
+#welcome :is(button, a) { cursor: pointer; font: inherit; color: inherit; letter-spacing: inherit; text-decoration: none; }
+#welcome :is(button, a, [tabindex]):focus-visible { outline: 3px solid #238cff; outline-offset: 2px; }
+#welcome button { appearance: none; padding: 0; background: none; border: none; }
+#welcome :is(h1, h2, p) { margin: 0; }
+#welcome button svg:not(.house-tile svg), .home-editor svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.home-sky { position: fixed; inset: -3%; z-index: -1; pointer-events: none; opacity: .68; filter: blur(.85px); }
+.home-sky svg { display: block; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .home-sky { animation: drift-house 32s ease-in-out alternate infinite; }
+  @keyframes drift-house { from { transform: translate(-1%,1%) scale(1.02); } to { transform: translate(1%,-1%) scale(1.055); } }
+}
+.home-panel {
+  display: grid; grid-template-columns: 49% 51%; width: min(884px,100%); margin: auto;
+  background: linear-gradient(125deg,#fffffff5,#eef6ffed); border: 1px solid #ffffffda;
+  border-radius: 30px; box-shadow: 0 35px 95px #09294e4f, 0 6px 25px #08285727, inset 0 1px 2px white;
+  overflow: hidden;
+}
+.home-start { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 44px 38px 32px; }
+.app-symbol { display: block; width: 78px; height: 78px; filter: drop-shadow(0 7px 10px #007cff3d); }
+#welcome h1 { margin-top: 14px; font-size: clamp(24px,3.4vw,31px); font-weight: 650; line-height: 1.22; letter-spacing: -.045em; }
+#welcome .home-version { margin: 5px 0 26px; font-weight: 500; font-size: 13px; color: var(--muted); }
+#welcome .home-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: #eaf4ffa6; border: 1.5px dashed #70a6e6; border-radius: 20px; min-height: 187px; width: 100%;
+  transition: border-color .18s, background .18s;
+}
+.home-drop svg { width: 30px; height: 30px; color: var(--blue); margin-bottom: 7px; }
+#welcome .home-drop strong { font-size: 16px; font-weight: 600; }
+#welcome .home-drop span { color: var(--muted); font-size: 13px; }
+#welcome .home-drop b {
+  line-height: 35px; padding: 0 25px; border-radius: 18px; font-weight: 600; color: white;
+  background: linear-gradient(#1384ff,#0668dc); margin-top: 11px; box-shadow: inset 0 1px 0 #fff5,0 3px 7px #177bea40;
+}
+#welcome .home-drop:hover, #welcome.receiving .home-drop { border-color: var(--blue); background: #daebff; }
+#welcome.receiving .home-drop { outline: 4px solid #1288ff59; }
+#welcome .home-demo, #welcome .home-editor { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; }
+#welcome .home-demo { margin: 14px 0 21px; height: 43px; width: 100%; background: #fff9; border-radius: 13px; border: 1px solid #cad8e9; box-shadow: 0 2px 3px #22335609; }
+#welcome .home-editor { color: var(--blue); font-size: 14px; padding: 4px 12px; border-radius: 15px; }
+#welcome .home-demo:hover, #welcome .home-editor:hover { background: #daeaff; }
+.home-demo svg, .home-editor svg { width: 18px; height: 18px; }
+#welcome-status:not(:empty) { margin-top: 12px; max-width: 95%; overflow-wrap: anywhere; color: #a42a36; font-size: 13px; }
+#welcome[aria-busy=true] #welcome-status { color: var(--blue); }
+#welcome[aria-busy=true] :is(button,a) { cursor: progress; opacity: .65; }
+.home-recent { min-width: 0; border-left: 1px solid #a4bed84a; padding: 34px 14px 23px 18px; display: flex; flex-direction: column; background: #c9e1fa55; }
+.home-recent header { display: flex; align-items: center; gap: 10px; margin: 0 12px 14px; }
+#welcome h2 { font-size: 22px; letter-spacing: -.035em; font-weight: 650; }
+#recent-count { padding: 1px 8px; font-weight: 600; font-size: 12px; border-radius: 20px; background: #48719a1a; color: #496583; }
+#recent-list { min-height: 0; flex: 1 0 0; border-radius: 16px; overflow-y: auto; padding: 3px 5px; scrollbar-width: thin; scrollbar-color: #5c7ca744 transparent; }
+#welcome .recent-house {
+  display: flex; width: 100%; align-items: center; gap: 14px; text-align: left; position: relative;
+  border-radius: 15px; min-height: 73px; padding: 8px 15px 8px 8px; transition: background .18s;
+}
+#welcome .recent-house::after { content: ''; flex: none; width: 8px; height: 8px; border: solid #627e9d; border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+#welcome .recent-house:hover, #welcome .recent-house:focus-visible { background: #fff9; }
+#welcome .recent-house:focus-visible { outline-offset: -2px; }
+#welcome .recent-house:active { background: #bad9ff; }
+#welcome .house-tile { width: 78px; flex: none; aspect-ratio: 96 / 66; background: #fff9; box-shadow: 0 2px 6px #35547516; border-radius: 11px; overflow: hidden; }
+.house-tile svg, .house-tile img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.recent-house span + span { flex: 1; min-width: 0; }
+.recent-house strong, .recent-house small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent-house strong { font-size: 16px; font-weight: 610; line-height: 1.5; }
+.recent-house small { color: var(--muted); font-size: 13px; margin-top: 3px; }
+@media (max-width: 780px) {
+  .home-start { padding: 32px 20px 24px; }
+  .home-recent { padding: 24px 6px; }
+  #welcome .recent-house { gap: 9px; }
+  #welcome .house-tile { width: 62px; }
+}
+@media (max-width: 660px) {
+  #welcome { padding: 15px; }
+  .home-panel { grid-template-columns: 1fr; max-width: 448px; border-radius: 24px; }
+  .home-start { padding: 24px 22px 16px; }
+  .app-symbol { width: 58px; height: 58px; }
+  #welcome h1 { margin-top: 9px; font-size: 26px; }
+  #welcome .home-version { margin-bottom: 16px; }
+  #welcome .home-drop { min-height: 154px; }
+  #welcome .home-demo { margin: 12px 0 10px; }
+  .home-recent { border: none; border-top: 1px solid #c6d8eb; padding: 18px 12px; }
+  .home-recent header { margin-bottom: 4px; }
+  #recent-list { flex: auto; overflow: visible; }
+  #welcome .recent-house { min-height: 65px; }
+}
+html[data-ready=failed] #status { pointer-events: auto; }
+#status a { color: inherit; display: inline-block; margin-top: 12px; }

@@ -1,0 +1,67 @@
+{
+  "name": "House Studio",
+  "contract": 1,
+  "first": "start.md",
+  "procedure": "procedure.md",
+  "phases": ["Structure","Architecture","Finishing","Furnishing"],
+  "chat": "Return one House Studio snapshot or update at a time. No runtime is required for JSON.",
+  "checkpoint": "build.phase 1 to 4, build.step starts at 1, build.complete true only at the end of phase 4",
+  "update": "draft.schema.json#/$defs/update",
+  "furniture": "draft.schema.json#/$defs/furniture",
+  "guide": "guide.md",
+  "optionalInspectionPasses": [
+    {
+      "name": "Layout",
+      "checks": 20,
+      "gate": "measure and walk the shell"
+    },
+    {
+      "name": "Detail",
+      "checks": 20,
+      "gate": "inspect each room and both walks"
+    },
+    {
+      "name": "Delivery",
+      "checks": 20,
+      "gate": "reopen and inspect the exported house"
+    }
+  ],
+  "units": "feet. X right, Y back, Z up. Wall center lines.",
+  "examples": {
+    "colonial": "examples/colonial.json",
+    "fourPhases": "examples/cedar.json",
+    "small": "examples/studio.json",
+    "library": "examples/parlor.json",
+    "stairs": "examples/courtyard.json",
+    "stacked": "examples/stacked.json"
+  },
+  "draft": "draft.schema.json",
+  "detail": "detail.md",
+  "console": "window.HouseBuilder",
+  "blueprint": {
+    "api": "window.HouseBlueprint",
+    "instructions": "guide.md",
+    "start": "Read HouseBlueprint.help, HouseBlueprint.example and HouseBlueprint.schema",
+    "artifacts": ["house.png", "home.house.gz", "furniture.png (only for a separate pack)"],
+    "sizes": [256, 512]
+  },
+  "tools": [
+    "HousePNG.mjs",
+    "Builder.mjs",
+    "Preview.mjs",
+    "index.html"
+  ],
+  "runtime": "Optional Node 24 tools. For rendered previews use Chrome. Keep Preview.mjs inside the complete site's build folder, or add --site with the full HTTP(S) address of a trusted viewer or Studio page.",
+  "commands": [
+    "node HousePNG.mjs draft.json home.png",
+    "node HousePNG.mjs home.png restored.json",
+    "node Builder.mjs catalog leather-sofa",
+    "node Builder.mjs check draft.json --brief",
+    "node Builder.mjs measure draft.json",
+    "node Builder.mjs walk draft.json",
+    "node Builder.mjs build draft.json home.house.gz",
+    "node Builder.mjs verify home.house.gz --clean",
+    "node Preview.mjs home.house.gz review.png --inspect"
+  ],
+  "output": "House Studio PuttyPNG when possible. Otherwise return plain JSON for Script. Optional compiled viewer export in V001 gzip. Use fresh output paths. Never include source photos."
+}

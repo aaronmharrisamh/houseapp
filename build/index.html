@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="app-version" content="0.7.0">
+<link rel="alternate" type="text/plain" href="./llms.txt" title="Agent instructions">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Build a walkable 3D house from a listing, photos or a plan. Read start.md for the four construction phases, JSON examples and PuttyPNG delivery.">
+<link rel="alternate" type="text/markdown" href="./start.md" title="Start here with ChatGPT or Claude">
+<title>House Studio · HarrisXR</title>
+<link rel="alternate" type="application/json" href="./agent.json" title="Start a house build">
+<link rel="alternate" type="text/markdown" href="./procedure.md" title="Optional inspection checklist">
+<link rel="alternate" type="text/markdown" href="./guide.md" title="House Studio instructions">
+<link rel="alternate" type="application/json" href="./catalog.json" title="House components and author tools">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports":{"three/tsl":"../vendor/three/build/three.tsl.js","three/webgpu":"../vendor/three/build/three.webgpu.js","three":"../vendor/three/build/three.webgpu.js","three/addons/":"../vendor/three/examples/jsm/"}}
+</script>
+<meta name="house-blueprint" content="Use window.HouseBlueprint.help to make and verify a PuttyPNG house or furniture pack.">
+</head>
+<body>
+<noscript><h1>Build a house with AI</h1>
+  <p>Read the <a href="./start.md">chat instructions and JSON examples</a> first. Use listing details as evidence. Ask for photos if the listing is unavailable. Mark estimates. Return one complete House Studio JSON checkpoint at a time for Structure, Architecture, Finishing and Furnishing. Deliver an original PuttyPNG when the encoder is available. Plain JSON works in Script without tools.</p>
+  <p>Use the <a href="./guide.md">full guide</a>, <a href="./draft.schema.json">schema</a>, <a href="./examples/studio.json">example</a> and <a href="./agent.json">tool manifest</a>. The 3D viewer requires JavaScript.</p></noscript>
+<header>
+  <div class="brand">
+    <a id="studio-home" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6-6 6 6 6M4 12h16"/></svg>Home</a>
+    House Studio <span class="studio-version"></span>
+  </div>
+  <nav>
+    <a id="guide" href="./guide.html" target="_blank" rel="noopener">Build with AI <span aria-hidden="true">↗</span></a>
+    <label class="button" for="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19h16l3-8H6Z"/></svg>Open</label>
+    <input id="open" type="file" accept=".png,.gz,.gzip,.json,.glb,.txt" class="sr">
+    <button id="export" title="Export a compiled .house.gz tour" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Tour .gz</button>
+    <button id="open-viewer" class="primary" title="Save a copy to your library and open it in a new tab" disabled>Open in Viewer<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></button>
+  </nav>
+</header>
+<main>
+  <aside>
+    <div class="intro">
+      <div class="row"><button id="shareScript" class="primary" disabled>Save PuttyPNG</button>
+        <select id="examples" aria-label="Open an example"><option value="">Examples</option><option value="colonial">Demo Home</option><option value="cedar">Cedar Cottage</option><option value="parlor">The Linden Parlor</option><option value="studio">Garden Studio</option><option value="courtyard">Courtyard House</option><option value="stacked">Bay Stair House</option></select>
+      </div>
+      <h1 id="title">Open a house</h1>
+      <div id="meta">Open a .house.gz file or a JSON draft.</div>
+      <div id="progress" role="status" hidden>
+        <div class="row"><strong id="phaseName"></strong><span id="step"></span></div>
+        <div id="phaseMarks" aria-hidden="true"></div>
+        <div id="buildState"></div>
+        <button id="feedback" hidden>Review final notes</button>
+      </div>
+      <div id="missing" role="status" hidden></div>
+    </div>
+    <div class="tabs">
+      <button data-tab="rooms" aria-pressed="true">Rooms</button>
+      <button data-tab="draft">Script</button>
+      <button id="setsMenu" aria-haspopup="dialog" disabled>Sets</button>
+      <button data-tab="checks">Checks</button>
+      <button data-tab="source">Reference</button>
+    </div>
+    <section id="rooms">
+      <button id="startAI" aria-haspopup="dialog">Start with ChatGPT or Claude <span aria-hidden="true">→</span></button>
+      <details id="aiQuick"><summary>How to build from a listing</summary>
+        <p>Give your AI this page and a listing, photos or a plan. Read the <a id="quickGuide" href="./start.md">chat instructions</a> for a working JSON example.</p>
+        <p>Build in four phases. Start with Structure. Add Architecture, Finishing and Furnishing. Label estimates. Return one full script or short update per step.</p>
+        <p>Paste the original PuttyPNG or JSON in Script. If the clipboard changes the picture, use Open with the original PNG.</p>
+      </details>
+      <div class="row"><label for="levels" class="eyebrow">Floor plan</label><select id="levels"></select></div>
+      <div class="map"><canvas id="plan" aria-label="Select a room on the plan"></canvas></div>
+      <div id="roomList"></div>
+    </section>
+    <section id="draft" hidden>
+      <label for="incoming" class="eyebrow">Paste from your AI</label>
+      <textarea id="incoming" rows="2" spellcheck="false" autocapitalize="off" placeholder="Paste a PuttyPNG, a JSON script or an update"></textarea>
+      <div id="retry" class="row" hidden><button id="discard">Clear input</button><button id="tryAgain">Try again</button></div>
+      <div class="row"><label for="editor" class="eyebrow">Current script</label><button id="revert" hidden>Revert edits</button></div>
+      <textarea id="editor" wrap="off" autocapitalize="off" spellcheck="false" aria-label="House JSON"></textarea>
+      <div class="row"><button id="save">Save JSON</button><button id="apply" class="primary">Apply changes</button></div>
+      <small>Pastes above apply immediately. Use Ctrl + Enter for manual edits.</small>
+    </section>
+    <section id="checks" hidden><button id="walk">Check both walks</button><div class="row views"><select id="mode" aria-label="Inspection view"><option value="section">Floor section</option><option value="overview">Room overview</option><option value="structure">Structure</option><option value="ids">Object colors</option></select><button id="picture">Inspect</button></div><div id="results"></div></section>
+    <section id="source" hidden>
+      <div class="row"><select id="refKind" aria-label="Reference type"><option value="plan">Floor plan</option><option value="photo">Room photo</option></select>
+      <label for="imageFile" class="button">Choose image</label><input id="imageFile" class="sr" type="file" accept="image/png,image/jpeg,image/webp"></div>
+      <p id="helpImage"></p>
+      <canvas id="ref" hidden></canvas>
+      <div id="blendBox" hidden><label for="blend">Photo opacity</label><input id="blend" type="range" min="0" max="100" value="50"></div>
+      <small id="px">Images stay on this device. Without a plan, start with an example and edit the room sizes.</small>
+      <label class="eyebrow" for="marks">Measurements</label>
+      <textarea id="marks" rows="7" spellcheck="false"></textarea>
+      <div class="row"><button id="refRun" class="primary">Trace plan</button><button id="useTrace" hidden>Edit traced draft</button></div>
+      <pre id="refReport" role="status"></pre>
+    </section>
+    <footer><span id="status" role="status">Preparing the view…</span><span id="revision"></span></footer>
+  </aside>
+  <div class="stage" id="stage">
+    <canvas tabindex="0" id="view" aria-label="Walk with WASD or the arrow keys. Drag to look around."></canvas>
+    <div class="camera"><span class="pin"></span><span id="location">3D view</span></div>
+    <label class="quality"><select id="quality" aria-label="Rendering quality">
+      <option value="draft">Draft</option><option value="preview">Preview</option><option value="final">Final</option>
+    </select><span id="detail" role="status"></span></label>
+    <div class="loading" id="loading">Preparing materials…</div>
+    <div class="dock">
+      <button id="home" title="Return to entrance"><svg viewBox="0 0 24 24"><path d="m2 11 10-8 10 8M5 9v11h5v-6h4v6h5V9"/></svg>Entrance</button>
+      <button id="furniture" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M5 12V6h14v6m-14 7v2m14-2v2M3 11h4v4h10v-4h4v8H3Z"/></svg>Furniture</button>
+      <button id="capture" title="Save the current view"><svg viewBox="0 0 24 24"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</button>
+    </div>
+    <div class="tip">Drag to look &nbsp;·&nbsp; WASD or arrows to walk</div>
+  </div>
+</main>
+<dialog id="notesBox" class="toolBox" aria-labelledby="notesTitle">
+  <form method="dialog" class="row"><h2 id="notesTitle">Final notes</h2><button>Close</button></form>
+  <p>Check these results and add any corrections. Paste the notes in your chat if you want another revision.</p>
+  <textarea id="notes" rows="12" aria-label="Notes for your AI"></textarea>
+  <button id="copyNotes" class="primary">Copy feedback for AI</button>
+  <small id="noteNotice" role="status"></small>
+</dialog>
+<dialog id="chatBox" class="toolBox" aria-labelledby="chatTitle">
+  <form method="dialog" class="row"><h2 id="chatTitle">Build with your AI</h2><button>Close</button></form>
+  <p id="chatHint"></p>
+  <textarea id="chatPrompt" readonly aria-label="Request for your AI"></textarea>
+  <div class="row"><button id="copyRequest" class="primary">Copy request</button><button id="downloadGuide">Download instructions</button></div>
+  <small id="chatNotice" role="status"></small>
+  <p>Return here with the first PuttyPNG file or JSON script. Paste each new update as the house takes shape.</p>
+  <button id="startPaste">Open Script</button>
+</dialog>
+<dialog id="setsBox" class="toolBox" aria-labelledby="setsTitle">
+  <form method="dialog" class="row"><h2 id="setsTitle">Furniture sets</h2><button>Close</button></form>
+  <p>Open a set file to add its designs to this script. Each model keeps its own category.</p>
+  <label>Collection<select id="setFilter"></select></label>
+  <label>Category<select id="categoryFilter"></select></label>
+  <label><span id="modelCount">Model</span><select id="modelChoice"></select></label>
+  <label id="styleLabel">Style<select id="styleChoice"></select></label>
+  <div class="row">
+    <label>Room<select id="placeRoom"></select></label>
+    <label>Position<select id="placeSide"><option value="">Center</option><option value="back">Back</option><option value="front">Front</option><option value="left">Left</option><option value="right">Right</option></select></label>
+  </div>
+  <button id="addPlacement" class="primary">Add to room</button>
+  <label>Furniture in this script<select id="wherePlaced"></select></label>
+  <button id="removePlacement">Remove selected</button>
+  <small>Use Script for precise dimensions, rotation and offsets. Save PuttyPNG to share a set or the whole house.</small>
+</dialog>
+<dialog id="shareBox" class="toolBox" aria-labelledby="shareTitle">
+  <form method="dialog" class="row"><h2 id="shareTitle">Share a script</h2><button>Close</button></form>
+  <label>Include<select id="shareKind"></select></label>
+  <p id="shareHint"></p>
+  <div class="row"><button id="saveCard" class="primary">Save PuttyPNG</button><button id="saveText">Save JSON</button></div>
+  <small>Send the original PNG as a file. Screenshots, resized copies and some clipboards lose the hidden data. Check the script for private information before sharing.</small>
+</dialog>
+<dialog id="pictureBox"><form method="dialog"><div class="row"><h2>Inspection</h2><button>Close</button></div></form><img id="pictureView" alt="House inspection view"><pre id="legend"></pre></dialog>
+<dialog id="issue"><h2>Check the draft</h2><p id="problem"></p><form method="dialog"><button class="primary">Close</button></form></dialog>
+<script type="module" src="./studio.js"></script>
+</body>
+</html>

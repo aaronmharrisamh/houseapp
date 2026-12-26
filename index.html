@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="alternate" href="./llms.txt" type="text/plain" title="Build a house with AI">
+<link rel="alternate" href="./build/start.md" type="text/markdown" title="House Studio chat instructions">
+<title>Aaron's House Viewer</title>
+<meta name="house-agent" content="Open ?studio, follow Build with AI, then use window.HouseBlueprint.help for checked house and furniture PNGs.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362b8f0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.8 11.4 12 4.4l8.2 7M6 9.8V20h12V9.8M10 20v-6h4v6'/%3E%3C/svg%3E">
+<meta name="app-version" content="0.7.0">
+<script src="shell/theme-init.js"></script>
+<link rel="stylesheet" href="tour/style.css">
+<link rel="stylesheet" href="tour/controls/library.css">
+<link rel="stylesheet" href="shell/welcome.css">
+<link rel="stylesheet" href="tour/controls/mobile.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.webgpu.js",
+  "three/webgpu": "./vendor/three/build/three.webgpu.js",
+  "three/tsl": "./vendor/three/build/three.tsl.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<noscript>Use the <a href="./build/start.md">House Studio chat guide</a> to turn a listing or photos into a house. Return the four construction phases as PuttyPNG files or JSON scripts. Enable JavaScript to open House Studio.</noscript>
+<main id="welcome" aria-labelledby="app-title" hidden>
+  <div class="home-sky" aria-hidden="true"></div>
+  <div class="home-panel">
+    <section class="home-start">
+      <svg viewBox="0 0 84 84" class="app-symbol" aria-hidden="true">
+        <defs>
+          <linearGradient id="app-tile" x2=".23" y2="1"><stop stop-color="#66caff"/><stop offset=".58" stop-color="#2185ff"/><stop offset="1" stop-color="#105add"/></linearGradient>
+          <linearGradient id="app-roof" x2="1" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#cdeaff"/></linearGradient>
+        </defs>
+        <rect x="2" y="2" width="80" height="80" rx="21" fill="url(#app-tile)" stroke="#ffffff85"/>
+        <path d="M7 24Q9 6 28 6h28q16 0 20 14" fill="none" stroke="#fff6" stroke-width="1.2"/>
+        <path d="M16 42 40 20q2-2 4 0l24 22M22 37v23q0 4 4 4h10V48h12v16h10q4 0 4-4V37" fill="none" stroke="url(#app-roof)" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.5"/>
+        <rect x="38" y="32" width="8" height="8" rx="2" fill="white"/>
+      </svg>
+      <h1 id="app-title">Aaron's House Viewer</h1>
+      <p class="home-version"></p>
+      <input type="file" id="welcome-file" accept=".png,.pack.json,.gz,.gzip,application/gzip,application/x-gzip" hidden>
+      <button type="button" class="home-drop" data-home="file">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 22V4m-7 7 7-7 7 7M5 20v5q0 3 3 3h16q3 0 3-3v-5"/></svg>
+        <strong>Drop a blueprint PNG here</strong>
+        <span>or paste a house or open a .house.gz file</span>
+        <b>Open File…</b>
+      </button>
+      <button type="button" class="home-demo" data-home="demo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8m-16-1v10h5v-6h4v6h5V10"/></svg>
+        Explore Demo Home
+      </button>
+      <a class="home-editor" href="?studio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4M4 16l4 4"/></svg>
+        House Studio
+      </a>
+      <p id="welcome-status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="home-recent" aria-labelledby="recent-title">
+      <header><h2 id="recent-title">Recent Houses</h2><span id="recent-count"></span></header>
+      <div id="recent-list" tabindex="0" role="group" aria-label="Recent houses"></div>
+    </section>
+  </div>
+</main>
+<canvas id="view" tabindex="0" aria-label="The house. Click the floor to walk there, and hold the button to turn. The arrow keys also walk and turn."></canvas>
+<img data-ui="picture" alt="The listing photo" hidden>
+<svg data-ui="lines" class="lines" hidden><line data-ui="line"/><circle data-ui="dot-a" r="6"/><circle data-ui="dot-b" r="6"/></svg>
+<output data-ui="distance" class="distance" hidden></output>
+<div class="cross" data-ui="cross" hidden></div>
+
+<div id="side">
+<div id="toolbox" class="glass" role="toolbar" aria-label="Tools" aria-orientation="vertical"></div>
+<section id="plan" class="panel" aria-label="Floor plan">
+  <header><h2 data-room>Foyer</h2><p data-ui="size"></p></header>
+  <div data-plan></div>
+  <div data-tabs class="segments" role="group" aria-label="Floor"></div>
+  <p data-ui="note"></p>
+</section>
+</div>
+
+<div id="stack">
+<div id="hint" data-ui="hint" hidden></div>
+<section data-ui="caption" class="panel bar" aria-live="polite" hidden>
+  <header><h2 data-ui="caption-title"></h2><p data-ui="caption-count"></p></header>
+  <p data-ui="caption-text"></p>
+  <div class="row">
+    <button type="button" class="pill" data-ui="tour-back" data-icon="left"><span>Back</span></button>
+    <button type="button" class="pill" data-ui="tour-pause"><span>Pause</span></button>
+    <button type="button" class="pill" data-ui="tour-end"><span>End</span></button>
+    <button type="button" class="pill main" data-ui="tour-next"><span>Next</span></button>
+  </div>
+</section>
+<section data-ui="measure-bar" class="panel bar" hidden>
+  <header><h2>Measure</h2></header>
+  <p data-ui="measure-text"></p>
+  <div class="row"><button type="button" class="pill" data-ui="measure-end"><span>Done</span></button></div>
+</section>
+<section data-ui="photo-bar" class="panel bar" hidden>
+  <header><h2 data-ui="photo-text"></h2></header>
+  <label>Model <input type="range" data-ui="photo-mix" min="0" max="100" value="50" aria-label="How much of the photo to show"> Photo</label>
+  <div class="row">
+    <button type="button" class="pill" data-ui="photo-back" data-icon="left"><span>Previous</span></button>
+    <button type="button" class="pill" data-ui="photo-next"><span>Next</span></button>
+    <button type="button" class="pill" data-ui="photo-end"><span>Close</span></button>
+  </div>
+</section>
+<div id="hotbar" role="toolbar" aria-label="Hotbar"></div>
+</div>
+
+<section id="inventory" class="panel" role="dialog" aria-label="Inventory" hidden>
+  <div class="groups" role="group" aria-label="Groups"></div>
+  <div class="head"><label class="search" data-icon="search"><input type="search" placeholder="Search furniture" aria-label="Search furniture"></label><button type="button" class="round" data-ui="inventory-close" data-icon="close" aria-label="Close the inventory" title="Close (Esc)"></button></div>
+  <div class="grid" role="group" aria-label="Furniture"></div>
+  <div class="info">
+    <canvas class="view" width="320" height="320"></canvas><h3></h3>
+    <button type="button" class="pill main" data-ui="place-item">Place</button>
+    <p></p><div class="styles" role="group" aria-label="Styles"></div>
+  </div>
+  <div class="store"><h3><span>Stored</span><span class="num"></span></h3><div></div></div>
+</section>
+<canvas id="ghost" width="152" height="152" hidden></canvas>
+
+<div class="shade" data-ui="shade" hidden></div>
+<section id="card" class="panel" role="dialog" aria-label="Controls" data-ui="card" hidden>
+  <span class="mark" data-icon="house"></span>
+  <button type="button" class="pill" data-ui="houses" data-icon="house">Houses</button>
+  <h2>Controls</h2>
+  <ul class="desktop-help">
+    <li data-icon="walk"><span><b>Walk</b> Click the floor or use WASD or the arrow keys. Drag to turn. Press Space to jump. Hold C to crouch. Click a door to open it.</span></li>
+    <li data-icon="hand"><span><b>Furniture</b> Hold Ctrl and drag to move a piece. Right-click Walk to turn off walking through furniture.</span></li>
+    <li data-icon="sofa"><span><b>Inventory</b> Press I, and drag new furniture into the house.</span></li>
+    <li data-icon="polaroid"><span><b>Photo</b> Press K. Your photos go to the upper left. Click one to see it large.</span></li>
+    <li data-icon="down"><span><b>Menu</b> Move the pointer to the top. Choose Help to see these controls again.</span></li>
+  </ul>
+  <ul class="touch-help">
+    <li data-icon="walk"><span><b>Walk</b> Hold or slide on the pad. Tap its center to jump. Drag across the room to turn.</span></li>
+    <li data-icon="door"><span><b>Explore</b> Tap the floor to walk there. Tap a door to open it.</span></li>
+    <li data-icon="tools"><span><b>Quick tools</b> Tap the lower-right button or slide from it to a tool. Choose Walk to finish.</span></li>
+    <li data-icon="hamburger"><span><b>Menu</b> Open houses, change quality or look at your photos in the upper left.</span></li>
+  </ul>
+  <div class="row">
+    <button type="button" class="pill big main" data-ui="begin-tour"><span>Start the guided tour</span></button>
+    <button type="button" class="pill big" data-ui="begin-walk"><span>Look around</span></button>
+  </div>
+</section>
+<div id="loading">
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 11.4L12 4.4l8.2 7M6 9.8v9.4a.8.8 0 0 0 .8.8h10.4a.8.8 0 0 0 .8-.8V9.8M10 20v-5.4a.6.6 0 0 1 .6-.6h2.8a.6.6 0 0 1 .6.6V20"/></svg>
+  <h1>Aaron's House Viewer</h1>
+  <div class="load-info num">
+    <div class="load-row"><span id="load-task" role="status">Loading the 3D engine</span><strong id="load-percent">0%</strong></div>
+    <div role="progressbar" aria-label="Loading the house" aria-describedby="load-task" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    <div class="load-row"><span id="load-eta">0s elapsed</span><span id="load-history"></span></div>
+  </div>
+</div>
+<p id="status" role="status">The house is loading</p>
+<script type="module" src="shell/start.js"></script>
+</body>
+</html>

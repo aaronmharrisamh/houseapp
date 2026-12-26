@@ -1,0 +1,566 @@
+{
+  "id": "cedar",
+  "name": "Cedar Cottage",
+  "build": {
+    "phase": 4,
+    "step": 4,
+    "estimates": [
+      "Room dimensions",
+      "Window positions",
+      "Furniture styles"
+    ],
+    "complete": true
+  },
+  "wall": 0.4,
+  "start": [
+    15.5,
+    1.9,
+    0,
+    -31
+  ],
+  "levels": [
+    {
+      "id": "main",
+      "rooms": [
+        {
+          "id": "den",
+          "rect": [
+            0,
+            0,
+            19,
+            14
+          ],
+          "evidence": "estimated",
+          "wallMaterial": "plaster",
+          "crown": true
+        },
+        {
+          "id": "kitchen",
+          "rect": [
+            0,
+            14,
+            19,
+            10
+          ],
+          "evidence": "estimated",
+          "wallMaterial": "plaster",
+          "floor": "tile"
+        },
+        {
+          "id": "bed",
+          "rect": [
+            19,
+            0,
+            15,
+            14
+          ],
+          "evidence": "estimated",
+          "wallMaterial": "plaster",
+          "floor": "carpet"
+        },
+        {
+          "id": "bath",
+          "rect": [
+            19,
+            14,
+            8,
+            10
+          ],
+          "evidence": "estimated",
+          "wallMaterial": "ivory",
+          "floor": "tile"
+        },
+        {
+          "id": "study",
+          "rect": [
+            27,
+            14,
+            7,
+            10
+          ],
+          "evidence": "estimated",
+          "wallMaterial": "plaster"
+        }
+      ],
+      "open": [
+        [
+          "den",
+          "kitchen"
+        ]
+      ],
+      "openings": [
+        {
+          "id": "bed-door",
+          "k": "door",
+          "between": [
+            "den",
+            "bed"
+          ],
+          "at": 10
+        },
+        {
+          "id": "bath-door",
+          "k": "door",
+          "between": [
+            "kitchen",
+            "bath"
+          ],
+          "at": 3
+        },
+        {
+          "id": "study-door",
+          "k": "door",
+          "between": [
+            "bed",
+            "study"
+          ]
+        },
+        {
+          "k": "door",
+          "id": "front",
+          "between": [
+            "den",
+            "out"
+          ],
+          "at": 5.5,
+          "side": "front"
+        },
+        {
+          "k": "window",
+          "id": "den-left",
+          "between": [
+            "den",
+            "out"
+          ],
+          "side": "left",
+          "wide": 8
+        },
+        {
+          "k": "window",
+          "id": "den-front",
+          "between": [
+            "den",
+            "out"
+          ],
+          "side": "front",
+          "wide": 6,
+          "at": 13.5
+        },
+        {
+          "k": "window",
+          "id": "kitchen-back",
+          "between": [
+            "kitchen",
+            "out"
+          ],
+          "side": "back",
+          "wide": 6
+        },
+        {
+          "k": "window",
+          "id": "bed-front",
+          "between": [
+            "bed",
+            "out"
+          ],
+          "side": "front",
+          "wide": 6
+        },
+        {
+          "k": "window",
+          "id": "bath-back",
+          "between": [
+            "bath",
+            "out"
+          ],
+          "side": "back",
+          "wide": 3,
+          "sill": 5
+        },
+        {
+          "k": "window",
+          "id": "study-right",
+          "between": [
+            "study",
+            "out"
+          ],
+          "side": "right",
+          "wide": 4
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "roof",
+      "kind": "roof",
+      "size": [
+        26,
+        36,
+        5
+      ],
+      "turn": 90,
+      "at": [
+        17,
+        12,
+        10
+      ]
+    },
+    {
+      "id": "porch",
+      "kind": "porch",
+      "at": [
+        5.5,
+        -2.5
+      ],
+      "size": [
+        9,
+        5,
+        9
+      ]
+    },
+    {
+      "id": "grass",
+      "kind": "custom",
+      "at": [
+        0,
+        0
+      ],
+      "parts": [
+        [
+          "box",
+          "grass",
+          [
+            [
+              -40,
+              75
+            ],
+            [
+              -37,
+              58
+            ],
+            [
+              -0.2,
+              -0.02
+            ]
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "range",
+      "kind": "kitchen",
+      "room": "kitchen",
+      "side": "back",
+      "finish": "sage",
+      "counter": "marble",
+      "units": [
+        {
+          "kind": "drawers",
+          "width": 24
+        },
+        {
+          "kind": "sink",
+          "width": 36
+        },
+        {
+          "kind": "cabinet",
+          "width": 24
+        },
+        {
+          "kind": "range",
+          "width": 30
+        },
+        {
+          "kind": "drawers",
+          "width": 24
+        }
+      ]
+    },
+    {
+      "id": "fire",
+      "kind": "fireplace",
+      "room": "den",
+      "side": "right",
+      "offset": [
+        3,
+        0,
+        0
+      ],
+      "lit": true
+    },
+    {
+      "id": "vanity",
+      "kind": "vanity",
+      "room": "bath",
+      "side": "back"
+    },
+    {
+      "id": "shower",
+      "kind": "shower",
+      "at": [
+        25,
+        21.7
+      ]
+    },
+    {
+      "id": "wc",
+      "kind": "toilet",
+      "at": [
+        25,
+        16
+      ],
+      "turn": 180
+    },
+    {
+      "id": "shelf",
+      "kind": "shelves",
+      "room": "study",
+      "side": "back",
+      "size": [
+        5,
+        1,
+        6
+      ]
+    }
+  ],
+  "palette": {
+    "plaster": "#f4ead6",
+    "sage": "#708476",
+    "lake": "#557386"
+  },
+  "sets": [
+    {
+      "id": "grove",
+      "name": "Grove Workshop",
+      "models": [
+        {
+          "id": "seat",
+          "name": "Ash chair",
+          "category": "Seating",
+          "item": {
+            "kind": "chair",
+            "finish": "oak"
+          }
+        },
+        {
+          "id": "bench",
+          "category": "Tables",
+          "name": "Oak trestle",
+          "item": {
+            "kind": "custom",
+            "size": [
+              4,
+              2,
+              1.4
+            ],
+            "parts": [
+              [
+                "box",
+                "oak",
+                [
+                  [
+                    -2,
+                    2
+                  ],
+                  [
+                    -1,
+                    1
+                  ],
+                  [
+                    1.2,
+                    1.4
+                  ]
+                ]
+              ],
+              [
+                "box",
+                "walnut",
+                [
+                  [
+                    -1.7,
+                    -1.5
+                  ],
+                  [
+                    -0.8,
+                    0.8
+                  ],
+                  [
+                    0,
+                    1.2
+                  ]
+                ]
+              ],
+              [
+                "box",
+                "walnut",
+                [
+                  [
+                    1.5,
+                    1.7
+                  ],
+                  [
+                    -0.8,
+                    0.8
+                  ],
+                  [
+                    0,
+                    1.2
+                  ]
+                ]
+              ]
+            ],
+            "blocks": [
+              [
+                [
+                  -2,
+                  2
+                ],
+                [
+                  -1,
+                  1
+                ],
+                [
+                  0,
+                  1.4
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "placements": [
+    {
+      "id": "couch",
+      "kind": "sofa",
+      "at": [
+        8,
+        8.8
+      ],
+      "finish": "lake",
+      "turn": 90
+    },
+    {
+      "id": "rug",
+      "kind": "rug",
+      "at": [
+        12.3,
+        8.7
+      ],
+      "size": [
+        6,
+        8,
+        0.05
+      ]
+    },
+    {
+      "id": "low",
+      "ref": "grove/bench",
+      "at": [
+        12,
+        8.7
+      ],
+      "turn": 90
+    },
+    {
+      "id": "standing",
+      "kind": "lamp",
+      "at": [
+        7.6,
+        13
+      ],
+      "finish": "brass"
+    },
+    {
+      "id": "table",
+      "kind": "table",
+      "at": [
+        5.2,
+        18.2
+      ],
+      "size": [
+        4,
+        3,
+        2.5
+      ],
+      "finish": "oak"
+    },
+    {
+      "id": "left",
+      "ref": "grove/seat",
+      "at": [
+        2.25,
+        18.2
+      ],
+      "turn": 90,
+      "fallback": "chair"
+    },
+    {
+      "id": "right",
+      "ref": "grove/seat",
+      "at": [
+        8.1,
+        18.2
+      ],
+      "turn": -90,
+      "fallback": "chair"
+    },
+    {
+      "id": "queen",
+      "kind": "bed",
+      "room": "bed",
+      "side": "right",
+      "finish": "sage"
+    },
+    {
+      "id": "night",
+      "kind": "library",
+      "model": "french-nightstand",
+      "style": "Walnut",
+      "at": [
+        32.4,
+        11.5
+      ]
+    },
+    {
+      "id": "light",
+      "kind": "lamp",
+      "attach": "night",
+      "offset": [
+        0,
+        0,
+        1.95
+      ],
+      "size": [
+        1,
+        1,
+        2
+      ]
+    },
+    {
+      "id": "office",
+      "kind": "table",
+      "at": [
+        32.3,
+        19.4
+      ],
+      "turn": 90,
+      "size": [
+        4,
+        2.25,
+        2.6
+      ]
+    },
+    {
+      "id": "desk-seat",
+      "ref": "grove/seat",
+      "at": [
+        30.2,
+        19.4
+      ],
+      "turn": 90
+    }
+  ]
+}

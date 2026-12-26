@@ -1,0 +1,1004 @@
+{
+  "id": "courtyard",
+  "name": "Courtyard House",
+  "revision": 1,
+  "units": "feet",
+  "entry": "salon",
+  "start": [19, 2.6, 0, 12],
+  "palette": {
+    "sage": "#708579",
+    "terracotta": "#b25e42",
+    "oat": "#e9dcc5",
+    "plaster": "#f8efdd",
+    "sea": "#b6cfc9",
+    "inky": "#253e49",
+    "wall": "#f5ebe0",
+    "trim": "#fbf5ea",
+    "ceiling": "#fff9eb",
+    "shingles": "#464e50",
+    "siding": "#bccdc1",
+    "door": "#d0ddce",
+    "oak": "#f0d6b3",
+    "teal": "#2d6461",
+    "mustard": "#d99a47",
+    "navy": "#274547"
+  },
+  "levels": [
+    {
+      "id": "ground",
+      "name": "Garden level",
+      "rooms": [
+        {
+          "id": "salon",
+          "name": "Fireside salon",
+          "rect": [12, 0, 20, 18],
+          "wallMaterial": "plaster",
+          "crown": true
+        },
+        {
+          "id": "hall",
+          "name": "Stair gallery",
+          "rect": [0, 0, 12, 24],
+          "wallMaterial": "oat"
+        },
+        {
+          "id": "kitchen",
+          "name": "Garden kitchen",
+          "rect": [32, 0, 14, 24],
+          "wallMaterial": "plaster",
+          "crown": true
+        }
+      ],
+      "open": [
+        ["salon", "kitchen"]
+      ],
+      "openings": [
+        {
+          "id": "entry",
+          "k": "door",
+          "between": ["salon", "out"],
+          "side": "front",
+          "at": 7,
+          "wide": 3.3,
+          "style": "entry"
+        },
+        {
+          "k": "window",
+          "between": ["salon", "out"],
+          "side": "front",
+          "at": 14.5,
+          "wide": 6
+        },
+        {
+          "k": "opening",
+          "between": ["hall", "salon"],
+          "wide": 10,
+          "at": 8.5
+        },
+        {
+          "k": "window",
+          "between": ["salon", "out"],
+          "side": "back",
+          "at": 4,
+          "wide": 5,
+          "sill": 1.35,
+          "head": 7.6
+        },
+        {
+          "id": "garden-door",
+          "k": "door",
+          "between": ["salon", "out"],
+          "side": "back",
+          "at": 15.7,
+          "wide": 3.3,
+          "style": "patio",
+          "head": 7.6
+        },
+        {
+          "k": "window",
+          "between": ["salon", "out"],
+          "side": "back",
+          "at": 18.3,
+          "wide": 1.4,
+          "sill": 0.74,
+          "head": 7.6,
+          "style": "sidelight"
+        },
+        {
+          "k": "window",
+          "between": ["hall", "out"],
+          "side": "front",
+          "wide": 5
+        },
+        {
+          "k": "window",
+          "between": ["hall", "out"],
+          "side": "back",
+          "wide": 7,
+          "style": "triple"
+        },
+        {
+          "k": "window",
+          "between": ["hall", "out"],
+          "side": "left",
+          "wide": 4,
+          "at": 7,
+          "sill": 4
+        },
+        {
+          "k": "window",
+          "between": ["hall", "out"],
+          "side": "right",
+          "wide": 4
+        },
+        {
+          "k": "window",
+          "between": ["kitchen", "out"],
+          "side": "front",
+          "wide": 8,
+          "style": "triple"
+        },
+        {
+          "k": "window",
+          "between": ["kitchen", "out"],
+          "side": "back",
+          "wide": 8,
+          "style": "triple"
+        },
+        {
+          "k": "window",
+          "between": ["kitchen", "out"],
+          "side": "left",
+          "wide": 4
+        },
+        {
+          "k": "window",
+          "between": ["kitchen", "out"],
+          "side": "right",
+          "wide": 5,
+          "at": 19
+        }
+      ]
+    },
+    {
+      "id": "upper",
+      "name": "Upper level",
+      "rooms": [
+        {
+          "id": "loft",
+          "name": "Reading loft",
+          "rect": [0, 0, 12, 24],
+          "wallMaterial": "plaster"
+        },
+        {
+          "id": "suite",
+          "name": "Oak suite",
+          "poly": [
+            [12, 0],
+            [24, 0],
+            [24, 11],
+            [32, 11],
+            [32, 18],
+            [12, 18]
+          ],
+          "wallMaterial": "oat",
+          "crown": true
+        },
+        {
+          "id": "bath",
+          "name": "Garden bath",
+          "rect": [24, 0, 8, 11],
+          "floor": "tile",
+          "wallMaterial": "sea"
+        }
+      ],
+      "openings": [
+        {
+          "k": "door",
+          "between": ["loft", "suite"],
+          "wide": 3,
+          "at": 13.8
+        },
+        {
+          "k": "door",
+          "between": ["suite", "bath"],
+          "side": "right",
+          "at": 6,
+          "wide": 2.75
+        },
+        {
+          "k": "window",
+          "between": ["loft", "out"],
+          "side": "back",
+          "wide": 7,
+          "style": "triple"
+        },
+        {
+          "k": "window",
+          "between": ["loft", "out"],
+          "side": "front",
+          "wide": 6
+        },
+        {
+          "k": "window",
+          "between": ["loft", "out"],
+          "side": "left",
+          "wide": 4,
+          "at": 10
+        },
+        {
+          "k": "window",
+          "between": ["loft", "out"],
+          "side": "right",
+          "wide": 4
+        },
+        {
+          "k": "window",
+          "between": ["suite", "out"],
+          "side": "back",
+          "wide": 7,
+          "at": 14,
+          "style": "triple"
+        },
+        {
+          "k": "window",
+          "between": ["suite", "out"],
+          "side": "front",
+          "wide": 6
+        },
+        {
+          "k": "window",
+          "between": ["bath", "out"],
+          "side": "front",
+          "wide": 4,
+          "sill": 4.6
+        }
+      ]
+    }
+  ],
+  "stairs": [
+    {
+      "id": "oak-flight",
+      "between": ["hall", "loft"],
+      "at": [2.6, 4.5],
+      "dir": "+y",
+      "width": 3.6,
+      "tread": 0.86,
+      "risers": 16
+    }
+  ],
+  "tour": [
+    {
+      "title": "By the fire",
+      "text": "A walnut mantel frames the hearth. The courtyard opens on the right.",
+      "at": [19, 2.6, 0],
+      "yaw": 12
+    },
+    {
+      "title": "Garden kitchen",
+      "text": "The oak table faces the orchard through three tall windows.",
+      "at": [32.5, 12, 0],
+      "yaw": 47
+    },
+    {
+      "title": "Courtyard",
+      "text": "Look across the deck to the trees beyond the rail.",
+      "at": [28, 21, 0],
+      "yaw": 325
+    },
+    {
+      "title": "Stair gallery",
+      "text": "The flight beside the gallery leads to the reading loft.",
+      "at": [7, 4, 0],
+      "yaw": 338
+    },
+    {
+      "title": "Reading loft",
+      "text": "A pair of chairs looks out over the courtyard.",
+      "at": [8, 15, 10],
+      "yaw": 344
+    },
+    {
+      "title": "Oak suite",
+      "text": "A sage duvet and a wool rug warm the sleeping alcove.",
+      "at": [21, 5, 10],
+      "yaw": 344
+    },
+    {
+      "title": "Garden bath",
+      "text": "The deep tub sits below the high window.",
+      "at": [26, 5.8, 10],
+      "yaw": 146
+    }
+  ],
+  "items": [
+    {
+      "id": "hearth",
+      "kind": "fireplace",
+      "lit": true,
+      "at": [22, 16.91],
+      "size": [6.7, 1.8, 4.35],
+      "finish": "stone"
+    },
+    {
+      "id": "ridge-print",
+      "kind": "picture",
+      "at": [22, 17.73, 4.87],
+      "size": [4.1, 0.13, 2.8]
+    },
+    {
+      "id": "linen-sofa",
+      "kind": "sofa",
+      "at": [16.1, 9.6],
+      "size": [7.6, 3.2, 3.15],
+      "finish": "linen",
+      "turn": 90
+    },
+    {
+      "id": "fireside-rug",
+      "kind": "rug",
+      "at": [21.1, 9.8],
+      "size": [10, 8, 0.06],
+      "finish": "terracotta",
+      "turn": 90
+    },
+    {
+      "id": "coffee",
+      "kind": "table",
+      "at": [20.6, 9.7],
+      "size": [4.7, 2.2, 1.44],
+      "finish": "walnut",
+      "turn": 90
+    },
+    {
+      "id": "chair-1",
+      "kind": "armchair",
+      "at": [25, 7],
+      "size": [3.1, 3, 3.1],
+      "finish": "teal",
+      "turn": -118
+    },
+    {
+      "id": "chair-2",
+      "kind": "armchair",
+      "at": [25, 12],
+      "size": [3.1, 3, 3.1],
+      "finish": "leather",
+      "turn": -65
+    },
+    {
+      "id": "floor-light",
+      "kind": "lamp",
+      "at": [15, 14.55]
+    },
+    {
+      "id": "pages",
+      "kind": "custom",
+      "at": [20.6, 9.8, 1.45],
+      "parts": [
+        [
+          "box",
+          "inky",
+          [
+            [-0.55, 0.4],
+            [-1.15, -0.42],
+            [0, 0.13]
+          ]
+        ],
+        [
+          "box",
+          "paper",
+          [
+            [-0.52, 0.42],
+            [-1.13, -0.44],
+            [0.03, 0.1]
+          ]
+        ],
+        [
+          "post",
+          "brass",
+          [
+            0,
+            0.8,
+            [0, 0.5],
+            0.21
+          ]
+        ],
+        [
+          "ball",
+          "leaf",
+          [0, 0.8, 0.69, 0.34]
+        ]
+      ]
+    },
+    {
+      "id": "mantel-detail",
+      "kind": "custom",
+      "at": [22, 16.75, 4.35],
+      "parts": [
+        [
+          "post",
+          "terracotta",
+          [
+            -2.55,
+            0,
+            [0, 0.62],
+            0.24
+          ]
+        ],
+        [
+          "ball",
+          "sage",
+          [-2.55, 0, 0.83, 0.38]
+        ],
+        [
+          "post",
+          "brass",
+          [
+            2.3,
+            0,
+            [0, 0.7],
+            0.09
+          ]
+        ],
+        [
+          "post",
+          "brass",
+          [
+            2.65,
+            0,
+            [0, 0.46],
+            0.09
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "pendant",
+      "kind": "custom",
+      "at": [21, 10, 9],
+      "parts": [
+        [
+          "post",
+          "brass",
+          [
+            0,
+            0,
+            [-1.45, 0],
+            0.045
+          ]
+        ],
+        [
+          "post",
+          "brass",
+          [
+            0,
+            0,
+            [-1.5, -1.35],
+            0.82
+          ]
+        ],
+        [
+          "ball",
+          "bulb",
+          [0.65, 0, -1.69, 0.24]
+        ],
+        [
+          "ball",
+          "bulb",
+          [0.32500000000000007, 0.562916512459885, -1.69, 0.24]
+        ],
+        [
+          "ball",
+          "bulb",
+          [-0.32499999999999984, 0.5629165124598852, -1.69, 0.24]
+        ],
+        [
+          "ball",
+          "bulb",
+          [
+            -0.65,
+            7.960204194457797e-17,
+            -1.69,
+            0.24
+          ]
+        ],
+        [
+          "ball",
+          "bulb",
+          [-0.3250000000000003, -0.5629165124598849, -1.69, 0.24]
+        ],
+        [
+          "ball",
+          "bulb",
+          [0.32500000000000007, -0.562916512459885, -1.69, 0.24]
+        ]
+      ]
+    },
+    {
+      "id": "sage-units",
+      "kind": "kitchen",
+      "at": [44.78, 8],
+      "finish": "sage",
+      "turn": -90,
+      "upper": true,
+      "counter": "marble",
+      "units": [
+        {
+          "kind": "cabinet",
+          "width": 24
+        },
+        {
+          "kind": "drawers",
+          "width": 24
+        },
+        {
+          "kind": "range",
+          "width": 30
+        },
+        {
+          "kind": "drawers",
+          "width": 24
+        },
+        {
+          "kind": "sink",
+          "width": 36
+        },
+        {
+          "kind": "dishwasher",
+          "width": 24
+        }
+      ]
+    },
+    {
+      "id": "island",
+      "kind": "kitchen",
+      "at": [38.6, 8],
+      "size": [6.5, 3, 3],
+      "finish": "walnut",
+      "turn": 90,
+      "counter": "marble",
+      "units": [
+        {
+          "kind": "drawers",
+          "width": 36
+        },
+        {
+          "kind": "cabinet",
+          "width": 42
+        }
+      ]
+    },
+    {
+      "id": "kitchen-light-0",
+      "kind": "custom",
+      "at": [38.6, 6, 9],
+      "parts": [
+        [
+          "post",
+          "blackMetal",
+          [
+            0,
+            0,
+            [-2.45, 0],
+            0.025
+          ]
+        ],
+        [
+          "post",
+          "brass",
+          [
+            0,
+            0,
+            [-2.74, -2.34],
+            0.4
+          ]
+        ],
+        [
+          "ball",
+          "bulb",
+          [0, 0, -2.73, 0.23]
+        ]
+      ]
+    },
+    {
+      "id": "kitchen-light-1",
+      "kind": "custom",
+      "at": [38.6, 8, 9],
+      "parts": [
+        [
+          "post",
+          "blackMetal",
+          [
+            0,
+            0,
+            [-2.45, 0],
+            0.025
+          ]
+        ],
+        [
+          "post",
+          "brass",
+          [
+            0,
+            0,
+            [-2.74, -2.34],
+            0.4
+          ]
+        ],
+        [
+          "ball",
+          "bulb",
+          [0, 0, -2.73, 0.23]
+        ]
+      ]
+    },
+    {
+      "id": "kitchen-light-2",
+      "kind": "custom",
+      "at": [38.6, 10, 9],
+      "parts": [
+        [
+          "post",
+          "blackMetal",
+          [
+            0,
+            0,
+            [-2.45, 0],
+            0.025
+          ]
+        ],
+        [
+          "post",
+          "brass",
+          [
+            0,
+            0,
+            [-2.74, -2.34],
+            0.4
+          ]
+        ],
+        [
+          "ball",
+          "bulb",
+          [0, 0, -2.73, 0.23]
+        ]
+      ]
+    },
+    {
+      "id": "breakfast",
+      "kind": "table",
+      "at": [39, 18]
+    },
+    {
+      "id": "diner-0",
+      "kind": "chair",
+      "at": [37.45, 15.4],
+      "finish": "oak",
+      "turn": 180
+    },
+    {
+      "id": "diner-2",
+      "kind": "chair",
+      "at": [37.45, 20.6],
+      "finish": "oak",
+      "turn": 0
+    },
+    {
+      "id": "diner-4",
+      "kind": "chair",
+      "at": [40.55, 15.4],
+      "finish": "oak",
+      "turn": 180
+    },
+    {
+      "id": "diner-6",
+      "kind": "chair",
+      "at": [40.55, 20.6],
+      "finish": "oak",
+      "turn": 0
+    },
+    {
+      "id": "hall-runner",
+      "kind": "rug",
+      "at": [8.4, 10],
+      "size": [11, 4, 0.05],
+      "finish": "sage",
+      "turn": 90
+    },
+    {
+      "id": "hall-storage",
+      "kind": "closet",
+      "at": [8.7, 1.45],
+      "size": [4, 2, 7],
+      "finish": "sage",
+      "turn": 180
+    },
+    {
+      "id": "gallery",
+      "kind": "picture",
+      "at": [11.7, 15.8, 4],
+      "size": [2.7, 0.13, 2.3],
+      "finish": "walnut",
+      "turn": -90
+    },
+    {
+      "id": "library",
+      "kind": "shelves",
+      "at": [11.25, 6.5, 10],
+      "size": [5, 1, 6.5],
+      "finish": "walnut",
+      "turn": -90
+    },
+    {
+      "id": "loft-left",
+      "kind": "armchair",
+      "at": [3.2, 21, 10],
+      "finish": "teal",
+      "turn": 32
+    },
+    {
+      "id": "loft-right",
+      "kind": "armchair",
+      "at": [8.4, 21, 10],
+      "finish": "linen",
+      "turn": -32
+    },
+    {
+      "id": "reading",
+      "kind": "lamp",
+      "at": [5.8, 22, 10]
+    },
+    {
+      "id": "king",
+      "kind": "bed",
+      "at": [18, 14.1, 10],
+      "size": [6.2, 7, 4.5],
+      "finish": "sage"
+    },
+    {
+      "id": "wool",
+      "kind": "rug",
+      "at": [18, 11, 10],
+      "size": [10, 7, 0.05],
+      "finish": "damask"
+    },
+    {
+      "id": "night-13",
+      "kind": "table",
+      "at": [13.6, 16.2, 10],
+      "size": [1.95, 1.9, 2],
+      "finish": "walnut"
+    },
+    {
+      "id": "glow-13",
+      "kind": "lamp",
+      "at": [13.6, 16.2, 12],
+      "size": [1.25, 1.25, 2.1]
+    },
+    {
+      "id": "night-22",
+      "kind": "table",
+      "at": [22.4, 16.2, 10],
+      "size": [1.95, 1.9, 2],
+      "finish": "walnut"
+    },
+    {
+      "id": "glow-22",
+      "kind": "lamp",
+      "at": [22.4, 16.2, 12],
+      "size": [1.25, 1.25, 2.1]
+    },
+    {
+      "id": "wardrobe",
+      "kind": "closet",
+      "at": [28, 12.4, 10],
+      "size": [6, 2, 7.6],
+      "finish": "ivory",
+      "turn": 180
+    },
+    {
+      "id": "tub",
+      "kind": "bathtub",
+      "at": [28, 1.55, 10]
+    },
+    {
+      "id": "basin",
+      "kind": "vanity",
+      "at": [30.78, 5.05, 10],
+      "finish": "walnut",
+      "turn": -90
+    },
+    {
+      "id": "wc",
+      "kind": "toilet",
+      "at": [25.5, 9.4, 10]
+    },
+    {
+      "id": "wash",
+      "kind": "shower",
+      "at": [30, 9, 10]
+    },
+    {
+      "id": "covered-entry",
+      "kind": "porch",
+      "at": [19, -3],
+      "size": [9, 6, 9.3]
+    },
+    {
+      "id": "court",
+      "kind": "deck",
+      "at": [22, 22, -1.5],
+      "size": [20, 8, 1.5]
+    },
+    {
+      "id": "deck-rail",
+      "kind": "railing",
+      "at": [22, 25.75],
+      "size": [20, 0.4, 3.2]
+    },
+    {
+      "id": "west-roof",
+      "kind": "roof",
+      "at": [6, 12, 20],
+      "size": [13.4, 25.7, 4.9]
+    },
+    {
+      "id": "main-roof",
+      "kind": "roof",
+      "at": [22, 9, 20],
+      "size": [21.6, 19.5, 6.6]
+    },
+    {
+      "id": "east-roof",
+      "kind": "roof",
+      "at": [39, 12, 10],
+      "size": [15.5, 25.5, 5.5]
+    },
+    {
+      "id": "flue",
+      "kind": "chimney",
+      "at": [22, 17, 20],
+      "size": [3.5, 2, 8.6]
+    },
+    {
+      "id": "garden",
+      "kind": "custom",
+      "at": [0, 0, 0],
+      "parts": [
+        [
+          "box",
+          "grass",
+          [
+            [-80, 122],
+            [-90, 107],
+            [-1.8, -1.53]
+          ]
+        ],
+        [
+          "box",
+          "stone",
+          [
+            [0.1, 45.9],
+            [0.1, 17.9],
+            [-1.55, 0]
+          ]
+        ],
+        [
+          "box",
+          "stone",
+          [
+            [0.1, 11.9],
+            [17.9, 23.9],
+            [-1.55, 0]
+          ]
+        ],
+        [
+          "box",
+          "stone",
+          [
+            [32.1, 45.9],
+            [17.9, 23.9],
+            [-1.55, 0]
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "maple-1",
+      "kind": "tree",
+      "at": [10, 34, -1.53],
+      "finish": "autumn2"
+    },
+    {
+      "id": "maple-2",
+      "kind": "tree",
+      "at": [24, 38, -1.53],
+      "finish": "evergreen"
+    },
+    {
+      "id": "maple-3",
+      "kind": "tree",
+      "at": [38, 33, -1.53],
+      "finish": "autumn2"
+    },
+    {
+      "id": "maple-4",
+      "kind": "tree",
+      "at": [-8, 17, -1.53],
+      "finish": "evergreen"
+    },
+    {
+      "id": "maple-5",
+      "kind": "tree",
+      "at": [54, 13, -1.53],
+      "finish": "autumn2"
+    },
+    {
+      "id": "maple-6",
+      "kind": "tree",
+      "at": [6, -12, -1.53],
+      "finish": "evergreen"
+    },
+    {
+      "id": "maple-7",
+      "kind": "tree",
+      "at": [39, -9, -1.53],
+      "finish": "autumn2"
+    },
+    {
+      "id": "hedge-0",
+      "kind": "shrub",
+      "at": [6, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-1",
+      "kind": "shrub",
+      "at": [10, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-2",
+      "kind": "shrub",
+      "at": [14, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-3",
+      "kind": "shrub",
+      "at": [18, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-4",
+      "kind": "shrub",
+      "at": [22, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-5",
+      "kind": "shrub",
+      "at": [26, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-6",
+      "kind": "shrub",
+      "at": [30, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-7",
+      "kind": "shrub",
+      "at": [34, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    },
+    {
+      "id": "hedge-8",
+      "kind": "shrub",
+      "at": [38, 28, -1.53],
+      "size": [4.3, 3.4, 3.8]
+    }
+  ]
+}

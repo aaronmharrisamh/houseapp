@@ -1,0 +1,610 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "House builder draft",
+  "description": "Write a draft for one house. Use feet, x to the right, y toward the back, z up. Run the builder checks for geometry, material names and connected routes. Export as HarrisXR.House V001.",
+  "type": "object",
+  "required": ["levels"],
+  "dependentRequired": {"build":["id"]},
+  "properties": {
+    "build": {"$ref":"#/$defs/build"},
+    "sets": {"$ref":"#/$defs/sets"},
+    "placements": {"$ref":"#/$defs/placements"},
+    "id": {"$ref":"#/$defs/id"},
+    "name": {"type":"string","minLength":1,"maxLength":120,"pattern":"\\S"},
+    "units": {"const":"feet"},
+    "revision": {"type":"integer","minimum":1,"maximum":9007199254740991},
+    "wall": {
+      "$ref": "#/$defs/positiveLength",
+      "default": 0.36,
+      "description": "Wall thickness in feet. Adjacent rooms meet at a shared center line."
+    },
+    "start": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "prefixItems": [
+        {"$ref":"#/$defs/length"},
+        {"$ref":"#/$defs/length"},
+        {"$ref":"#/$defs/length"},
+        {"$ref":"#/$defs/number"}
+      ],
+      "description": "[x, y, floor elevation, yaw in degrees]. Yaw 0 looks toward +y. Yaw 90 looks toward +x."
+    },
+    "entry": {
+      "$ref": "#/$defs/id",
+      "description": "ID of an open room containing the start. Defaults to the first open room."
+    },
+    "levels": {"type":"array","items":{"$ref":"#/$defs/level"},"minItems":1,"maxItems":32},
+    "palette": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {"type":"string","pattern":"^#[a-fA-F0-9]{6}$"},
+          {"type":"integer","minimum":0,"maximum":16777215}
+        ]
+      },
+      "propertyNames": {"$ref":"#/$defs/materialKey"},
+      "maxProperties": 512
+    },
+    "stairs": {"type":"array","items":{"$ref":"#/$defs/flight"},"minItems":0,"maxItems":64},
+    "tour": {"type":"array","items":{"$ref":"#/$defs/stop"},"minItems":1,"maxItems":500},
+    "outside": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {"$ref":"#/$defs/patch"},
+      "description": "Outdoor walking surfaces in numeric feet. The builder adds deck and porch surfaces automatically."
+    },
+    "items": {"type":"array","items":{"$ref":"#/$defs/item"},"minItems":0,"maxItems":512},
+    "surfaces": {
+      "type": "object",
+      "maxProperties": 256,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["color"],
+        "properties": {
+          "color": {"type":"string","pattern":"^#[a-fA-F0-9]{6}$"},
+          "metalness": {"type":"number","minimum":0,"maximum":1},
+          "roughness": {"type":"number","minimum":0,"maximum":1},
+          "opacity": {"type":"number","minimum":0,"maximum":1}
+        },
+        "additionalProperties": false
+      },
+      "propertyNames": {"$ref":"#/$defs/materialKey"},
+      "description": "Use a palette name or create one. V001 stores the RGB color. The builder also applies the surface settings."
+    },
+    "extraFloors": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {"$ref":"#/$defs/patch"},
+      "description": "Additional walkable areas, without visible geometry."
+    },
+    "sunCenter": {
+      "type": "array",
+      "items": {"$ref":"#/$defs/number"},
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Center of the sun shadow area in feet."
+    },
+    "shadowRadius": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 10000,
+      "description": "Shadow camera radius in meters. Omit to fit the house."
+    },
+    "mirrors": {
+      "type": "array",
+      "maxItems": 40,
+      "description": "Mirror placements for V001 viewers that support reflections.",
+      "items": {
+        "type": "object",
+        "required": ["at","size","looks"],
+        "properties": {
+          "at": {"type":"array","items":{"$ref":"#/$defs/number"},"minItems":3,"maxItems":3},
+          "size": {"type":"array","items":{"$ref":"#/$defs/number"},"minItems":2,"maxItems":2},
+          "looks": {"enum":["+x","-x","+y","-y"]}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "build": {
+      "type":"object","required":["phase","step"],"additionalProperties":false,
+      "properties":{
+        "phase":{"type":"integer","minimum":1,"maximum":4,"description":"1 Structure, 2 Architecture, 3 Finishing, 4 Furnishing."},
+        "step":{"type":"integer","minimum":1,"maximum":9007199254740991},
+        "complete":{"type":"boolean"},
+        "estimates":{"type":"array","maxItems":100,"items":{"type":"string","maxLength":300,"pattern":"\\S"}}
+      },
+      "if":{"required":["complete"],"properties":{"complete":{"const":true}}},
+      "then":{"properties":{"phase":{"const":4}}}
+    },
+    "update": {
+      "description":"A separate update message. Match update to the current house ID and base to its step. Increment step by one.",
+      "type":"object","required":["update","base","build","edits"],"additionalProperties":false,
+      "properties":{
+        "update":{"$ref":"#/$defs/id"},"base":{"type":"integer","minimum":1},
+        "build":{"$ref":"#/$defs/build"},
+        "edits":{"type":"array","maxItems":512,"items":{
+          "type":"object","oneOf":[{"required":["id","set"]},{"required":["id","remove"]},{"required":["add","value"]}],
+          "properties":{
+            "id":{"anyOf":[{"const":"$"},{"$ref":"#/$defs/id"}]},"set":{"type":"object"},"remove":{"const":true},
+            "add":{"enum":["items","placements","rooms","openings"]},"level":{"$ref":"#/$defs/id"},"value":{"type":"object"}
+          },
+          "if":{"required":["add"],"properties":{"add":{"enum":["rooms","openings"]}}},"then":{"required":["level"]}
+        }}
+      }
+    },
+    "furniture": {
+      "description":"A separate set collection or arrangement. Use house to bind positions to a specific house.",
+      "type":"object","required":["furniture"],"additionalProperties":false,
+      "properties":{
+        "furniture":{"const":1},"house":{"$ref":"#/$defs/id"},"sets":{"$ref":"#/$defs/sets"},"placements":{"$ref":"#/$defs/placements"},
+        "palette":{"type":"object","maxProperties":512,"propertyNames":{"$ref":"#/$defs/materialKey"}},
+        "surfaces":{"type":"object","maxProperties":256,"propertyNames":{"$ref":"#/$defs/materialKey"}}
+      },
+      "anyOf":[{"required":["sets"],"properties":{"sets":{"minItems":1}}},{"required":["house","placements"],"properties":{"placements":{"minItems":1}}}],
+      "if":{"required":["placements"],"properties":{"placements":{"minItems":1}}},"then":{"required":["house"]}
+    },
+    "shortName":{"type":"string","maxLength":100,"pattern":"\\S"},
+    "sets": {
+      "type":"array","maxItems":64,"items":{
+        "type":"object","required":["id","name","models"],
+        "properties":{
+          "id":{"$ref":"#/$defs/id"},"name":{"$ref":"#/$defs/shortName"},
+          "models":{"type":"array","minItems":1,"maxItems":1024,"items":{
+            "type":"object","required":["id","name","category","item"],
+            "properties":{
+              "id":{"$ref":"#/$defs/id"},"name":{"$ref":"#/$defs/shortName"},"category":{"$ref":"#/$defs/shortName"},
+              "item":{
+                "description":"A reusable furniture template. Supply local parts for custom geometry.",
+                "type":"object","required":["kind"],
+                "properties":{"kind":{"$ref":"#/$defs/movable"}},
+                "not":{"anyOf":[{"required":["id"]},{"required":["ref"]},{"required":["room"]},{"required":["at"]},{"required":["side"]},{"required":["offset"]},{"required":["turn"]},{"required":["attach"]}]},
+                "if":{"properties":{"kind":{"const":"library"}}},"then":{"required":["model"]},
+                "else":{"if":{"properties":{"kind":{"const":"custom"}}},"then":{"required":["parts"]}}
+              }
+            }
+          }}
+        }
+      }
+    },
+    "movable":{"enum":["sofa","armchair","chair","table","bed","rug","lamp","picture","library","custom"]},
+    "placements": {
+      "type":"array","maxItems":512,"items":{
+        "oneOf":[
+          {"$ref":"#/$defs/item","properties":{"kind":{"$ref":"#/$defs/movable"}},"not":{"required":["ref"]}},
+          {"type":"object","required":["id","ref"],"not":{"required":["kind"]},
+            "properties":{
+              "id":{"$ref":"#/$defs/id"},"ref":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,79}/[a-z0-9][a-z0-9-]{0,79}$"},
+              "fallback":{"enum":["sofa","armchair","chair","table","bed","rug","lamp","picture"]},
+              "room":{"$ref":"#/$defs/id"},"attach":{"$ref":"#/$defs/id"},
+              "at":{"type":"array","minItems":2,"maxItems":3,"items":{"$ref":"#/$defs/length"}},
+              "turn":{"type":"number"},"side":{"enum":["front","back","left","right"]}
+            },
+            "anyOf":[{"required":["room"]},{"required":["attach"]},{"required":["at"]}]
+          }
+        ]
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,79}$",
+      "description": "Use distinct lowercase IDs so an edit can target one object."
+    },
+    "length": {
+      "oneOf": [
+        {"$ref":"#/$defs/number"},
+        {
+          "type": "string",
+          "description": "Use feet and inches, for example 5'6\" or 30\".",
+          "pattern": "^\\s*-?(?:\\d+\\s*['′]\\s*(?:(?:0*\\d|0*1[01])(?:\\.\\d+)?\\s*[\"″])?|\\d+(?:\\.\\d+)?\\s*[\"″])\\s*$"
+        }
+      ]
+    },
+    "level": {
+      "type": "object",
+      "required": ["rooms"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id"},
+        "name": {"$ref":"#/$defs/name"},
+        "z": {
+          "$ref": "#/$defs/length",
+          "description": "Floor elevation. Defaults to the previous level top or zero."
+        },
+        "top": {
+          "$ref": "#/$defs/length",
+          "description": "Absolute wall top elevation. Defaults to z plus ceiling plus 1 foot."
+        },
+        "ceiling": {"$ref":"#/$defs/positiveLength","default":9,"description":"Clear height above this floor."},
+        "skin": {"type":"string"},
+        "rooms": {"type":"array","items":{"$ref":"#/$defs/room"},"minItems":1,"maxItems":256},
+        "open": {
+          "type": "array",
+          "items": {"type":"array","items":{"$ref":"#/$defs/id"},"minItems":2,"maxItems":2},
+          "minItems": 0,
+          "description": "Each room ID pair removes the entire shared wall. Use openings for shorter gaps."
+        },
+        "openings": {"type":"array","items":{"$ref":"#/$defs/opening"},"minItems":0,"maxItems":1500}
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id","not":{"const":"out"}},
+        "name": {"$ref":"#/$defs/name"},
+        "rect": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            {"$ref":"#/$defs/length"},
+            {"$ref":"#/$defs/length"},
+            {"$ref":"#/$defs/positiveLength"},
+            {"$ref":"#/$defs/positiveLength"}
+          ],
+          "description": "Left x, front y, width, depth. Use wall center lines."
+        },
+        "poly": {
+          "$ref": "#/$defs/polygon",
+          "description": "Consecutive [x,y] corners in either winding order. Omit the repeated final point."
+        },
+        "floor": {"type":"string","default":"oak"},
+        "wallMaterial": {"type":"string"},
+        "ceilingMaterial": {"type":"string"},
+        "doubleHeight": {"type":"boolean","description":"Confirm a ceilingHeight above this level. Provide the matching opening in the upper floor."},
+        "ceilingHeight": {"$ref":"#/$defs/positiveLength"},
+        "crown": {"type":"boolean"},
+        "closed": {
+          "type": "boolean",
+          "description": "Exclude the room from walking routes and automatic tour stops."
+        },
+        "printed": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/length"},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Inside width and depth from a plan. The builder checks these against center line spans minus wall thickness."
+        },
+        "check": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/length"},
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Optional [x0,x1,y0,y1] wall center line bounds for printed sizes in irregular rooms."
+        },
+        "noCeiling": {"type":"boolean"},
+        "floorHoles": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/polygon"},
+          "minItems": 0,
+          "maxItems": 24,
+          "description": "The builder cuts stair openings automatically."
+        },
+        "ceilingHoles": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/polygon"},
+          "minItems": 0,
+          "maxItems": 24,
+          "description": "The builder cuts stair openings automatically."
+        },
+        "evidence": {"enum":["measured","printed","estimated","assumed"]},
+        "estimated": {
+          "type": "boolean",
+          "description": "An estimated room. Prefer the evidence field for new drafts."
+        },
+        "ceilSlope": {
+          "type": "object",
+          "required": ["x","y","z"],
+          "properties": {
+            "x": {"type":"array","items":{"$ref":"#/$defs/number"},"minItems":2,"maxItems":2},
+            "y": {"type":"array","items":{"$ref":"#/$defs/number"},"minItems":2,"maxItems":2},
+            "z": {"type":"array","items":{"$ref":"#/$defs/number"},"minItems":2,"maxItems":2}
+          },
+          "description": "Extra sloped ceiling profile. Give an x span, two y coordinates and their absolute z elevations in numeric feet."
+        }
+      },
+      "oneOf": [{"required":["rect"]},{"required":["poly"]}]
+    },
+    "opening": {
+      "type": "object",
+      "required": ["k","between"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id"},
+        "k": {"enum":["window","door","opening"]},
+        "between": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/id"},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Use two adjacent room IDs or [room ID, \"out\"] for the exterior."
+        },
+        "side": {
+          "enum": ["front","back","left","right"],
+          "description": "Wall face of the first room. Use a side when multiple walls match."
+        },
+        "at": {
+          "anyOf": [{"$ref":"#/$defs/length"},{"const":"center"}],
+          "description": "Distance to the opening center from the low x end, or the low y end on vertical walls.",
+          "default": "center"
+        },
+        "from": {
+          "enum": ["left","right"],
+          "description": "Stand in the first room and face the wall. Measure gap from your left or right end to the near edge."
+        },
+        "gap": {"$ref":"#/$defs/length","default":0,"minimum":0},
+        "wide": {
+          "$ref": "#/$defs/positiveLength",
+          "description": "Doors default to 3 ft and accept 1.99 to 3.6 ft. Windows and open passages default to 4 ft."
+        },
+        "sill": {"$ref":"#/$defs/length","minimum":0,"description":"Use opening with a raised sill for an unglazed hatch."},
+        "head": {"$ref":"#/$defs/positiveLength"},
+        "style": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "\\S",
+          "description": "Door examples include six, entry and patio. Window examples include double, triple and daylight."
+        },
+        "auto": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 180,
+          "description": "Automatic swing in degrees. Defaults to 92 unless open is supplied."
+        },
+        "open": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 180,
+          "description": "Fixed swing angle in degrees. Setting this to zero with no automatic swing blocks walking."
+        },
+        "hinge": {"enum":["lo","hi"]},
+        "into": {"enum":["+x","-x","+y","-y"]}
+      },
+      "dependentRequired": {"gap":["from"]},
+      "not": {
+        "anyOf": [
+          {"required":["from","at"]},
+          {
+            "required": ["auto","open"],
+            "properties": {"auto":{"exclusiveMinimum":0},"open":{"exclusiveMinimum":0}}
+          }
+        ]
+      }
+    },
+    "guard": {
+      "type":"object","additionalProperties":false,
+      "properties":{
+        "kind":{"enum":["wall","rail"]},
+        "z":{"type":"array","minItems":2,"maxItems":3,"items":{"$ref":"#/$defs/length"}}
+      }
+    },
+    "flight": {
+      "type": "object",
+      "required": ["between","at","dir"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id"},
+        "between": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/id"},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Lower room ID followed by upper room ID."
+        },
+        "at": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/length"},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Center of the first riser. The entire stair opening must fit within both rooms."
+        },
+        "dir": {"enum":["+x","-x","+y","-y"]},
+        "width": {"$ref":"#/$defs/positiveLength","default":3.5},
+        "tread": {
+          "$ref": "#/$defs/positiveLength",
+          "default": 0.85,
+          "description": "Horizontal run equals tread times (risers minus one)."
+        },
+        "void":{"$ref":"#/$defs/polygon","description":"A common cut for the ceiling below and floor above. Include the flight."},
+        "guards":{
+          "type":"object","additionalProperties":false,
+          "properties":{
+            "front":{"$ref":"#/$defs/guard"},"right":{"$ref":"#/$defs/guard"},
+            "back":{"$ref":"#/$defs/guard"},"left":{"$ref":"#/$defs/guard"}
+          }
+        },
+        "risers": {"type":"integer","minimum":2,"maximum":79}
+      }
+    },
+    "stop": {
+      "type": "object",
+      "required": ["title","text","at","yaw"],
+      "properties": {
+        "title": {"$ref":"#/$defs/name"},
+        "text": {"$ref":"#/$defs/name"},
+        "at": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/number"},
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Walkable [x, y, floor elevation] in numeric feet."
+        },
+        "yaw": {"$ref":"#/$defs/number"}
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["id","kind"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id"},
+        "kind": {
+          "enum": [
+            "kitchen",
+            "vanity",
+            "toilet",
+            "bathtub",
+            "shower",
+            "shelves",
+            "closet",
+            "fireplace",
+            "sofa",
+            "armchair",
+            "chair",
+            "table",
+            "bed",
+            "rug",
+            "lamp",
+            "picture",
+            "roof",
+            "deck",
+            "railing",
+            "garageDoor",
+            "porch",
+            "chimney",
+            "tree",
+            "shrub",
+            "library",
+            "custom",
+            "trim"
+          ]
+        },
+        "model": {"type":"string","minLength":1,"description":"For kind library, give the exact key in library.json. Its local origin and measured box are fixed."},
+        "style": {"type":"string","minLength":1,"description":"Exact library style or garageDoor style (solid or glazed)."},
+        "size": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/positiveLength","maximum":400},
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[width, depth, height] in feet. A kitchen unit list overrides the width."
+        },
+        "room": {"$ref":"#/$defs/id"},
+        "at": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/length"},
+          "minItems": 2,
+          "maxItems": 3,
+          "description": "Plan [x,y] or [x,y,z]. If room is set, z is relative to its floor. Otherwise use absolute elevation."
+        },
+        "side": {
+          "enum": ["front","back","left","right"],
+          "description": "Center the item along this side of the room bounds. The front faces into the room. With automatic room placement, ceiling models hang from the ceiling. Wall models extending below their origin default to 5 feet above the floor unless you supply an offset."
+        },
+        "attach": {"$ref":"#/$defs/id","description":"Use the position and rotation of an earlier item ID."},
+        "turn": {
+          "type": "number",
+          "description": "Additional degrees counterclockwise from above. Unrotated items face −y."
+        },
+        "offset": {
+          "type": "array",
+          "items": {"$ref":"#/$defs/length"},
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[x,y,z] shift in the anchor frame before applying turn."
+        },
+        "finish": {"type":"string"},
+        "lit": {"type":"boolean","description":"Set true on a fireplace to add flames, embers and warm light in the detailed viewer."},
+        "counter": {"type":"string"},
+        "hardware": {"type":"string"},
+        "upper": {"type":"boolean"},
+        "units": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind","width"],
+            "properties": {
+              "kind": {"enum":["drawers","cabinet","range","sink","dishwasher"]},
+              "width": {"type":"number","exclusiveMinimum":0,"description":"Width in inches."}
+            }
+          },
+          "minItems": 1,
+          "maxItems": 64,
+          "description": "List kitchen units from left to right as seen from the front. Give widths in inches."
+        },
+        "evidence": {"enum":["measured","printed","estimated","assumed"]},
+        "movable": {"type":"boolean","description":"Include a custom item in the furniture toggle."},
+        "parts": {
+          "type": "array",
+          "description": "V001 local [operation,material,arguments] triples",
+          "minItems": 1,
+          "maxItems": 60000,
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "prefixItems": [
+              {
+                "enum": [
+                  "box",
+                  "post",
+                  "turned",
+                  "ball",
+                  "bar",
+                  "tube",
+                  "flat",
+                  "solid",
+                  "profile",
+                  "panel",
+                  "picture",
+                  "mat",
+                  "strip",
+                  "mesh"
+                ]
+              },
+              {"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_.-]{0,63}$"},
+              {"type":"array"}
+            ]
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {"type":"array","minItems":2,"maxItems":2,"items":{"type":"number"}},
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "maxItems": 4000,
+          "description": "Custom obstacles. Supply increasing [x0,x1], [y0,y1] and [z0,z1] ranges in local feet."
+        }
+      },
+      "anyOf": [{"required":["room"]},{"required":["attach"]},{"required":["at"]}],
+      "dependentRequired": {"side":["room"]},
+      "not": {
+        "anyOf": [{"required":["at","side"]},{"required":["at","attach"]},{"required":["attach","side"]},{"required":["lit"],"properties":{"kind":{"not":{"const":"fireplace"}}}}]
+      },
+      "if": {"properties":{"kind":{"const":"library"}}},
+      "then": {"required":["model"],"not":{"required":["size"]}},
+      "else": {
+        "if": {"properties":{"kind":{"const":"custom"}}},
+        "then": {"required":["parts"]}
+      }
+    },
+    "number": {"type":"number","minimum":-10000,"maximum":10000},
+    "positiveLength": {"$ref":"#/$defs/length","exclusiveMinimum":0},
+    "materialKey": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+      "not": {"enum":["art","rug","constructor","prototype"]}
+    },
+    "name": {"type":"string","minLength":1,"maxLength":2048,"pattern":"\\S"},
+    "patch": {
+      "type": "object",
+      "required": ["poly","z"],
+      "properties": {
+        "poly": {
+          "type": "array",
+          "items": {"type":"array","items":{"$ref":"#/$defs/number"},"minItems":2,"maxItems":2},
+          "minItems": 3,
+          "maxItems": 256
+        },
+        "z": {"$ref":"#/$defs/number"}
+      }
+    },
+    "polygon": {
+      "type": "array",
+      "items": {"type":"array","items":{"$ref":"#/$defs/length"},"minItems":2,"maxItems":2},
+      "minItems": 3,
+      "maxItems": 256
+    }
+  }
+}

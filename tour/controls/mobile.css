@@ -1,0 +1,176 @@
+/* Applies only in the tour. Keep the tools clear of notches and gesture bars. */
+html[data-mobile] {
+  --safe-top: max(12px, env(safe-area-inset-top));
+  --safe-left: max(14px, env(safe-area-inset-left));
+  --safe-right: max(14px, env(safe-area-inset-right));
+  --safe-bottom: max(18px, env(safe-area-inset-bottom));
+  --pad: clamp(136px, 38vmin, 162px);
+  --radius: clamp(158px, 41vmin, 178px);
+  -webkit-tap-highlight-color: transparent;
+}
+[data-mobile] #view { height: 100dvh; }
+html:not([data-mobile]) #card .touch-help, [data-mobile] #card .desktop-help { display: none; }
+[data-mobile] :is(#side, #menu, #guide, #album), [data-mobile] #corner button:not(#jump-scares) { display: none; }
+[data-mobile] #corner { top: var(--safe-top); right: var(--safe-right); }
+[data-mobile] #corner #jump-scares, #hamburger {
+  width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; opacity: 1;
+}
+[data-mobile] #corner #jump-scares .icon, #hamburger .icon { width: 22px; height: 22px; }
+[data-mobile] #door-progress {
+  top: calc(var(--safe-top) + 4px); left: auto; right: calc(var(--safe-right) + 54px);
+  font-size: 12px; gap: 5px; padding-inline: 10px; height: 38px; max-width: 150px; box-sizing: border-box;
+}
+[data-mobile] #door-progress .icon { display:none; }
+[data-mobile] #toasts {
+  top: calc(var(--safe-top) + 58px); right: var(--safe-right); bottom: auto;
+  width: min(328px, calc(100vw - var(--safe-left) - var(--safe-right)));
+}
+[data-mobile] #toasts .toast { padding-block: 4px; font-size: 13px; }
+[data-mobile] #toasts .round { width: 36px; height: 36px; }
+[data-mobile] #escape-guide { top: calc(var(--safe-top) + 57px); }
+[data-mobile][data-scare=on] #toasts { top: calc(var(--safe-top) + 112px); }
+[data-mobile] #profiler { top: calc(var(--safe-top) + 55px); max-height: calc(100dvh - var(--safe-top) - 76px); }
+html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: none; }
+#mobile-controls {
+  position: fixed; inset: 0; z-index: 9; pointer-events: none; touch-action: none;
+  -webkit-touch-callout: none; user-select: none;
+}
+#mobile-controls :is(button, #move-pad, .fan-shade) { pointer-events: auto; touch-action: none; }
+#mobile-controls button { display: grid; place-content: center; justify-items: center; border-radius: 50%; }
+#hamburger span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-weight: 600; font-size: 13px; }
+[data-mobile] #hamburger { display:flex; align-items:center; gap:8px; padding:0 13px; border-radius:23px; width:auto; max-width:min(280px, 100vw - var(--safe-left) - var(--safe-right) - 68px); }
+[data-mobile] #hamburger .icon { flex:none; }
+[data-mobile]:has(#door-progress:not([hidden])) #hamburger { max-width:max(46px, 100vw - var(--safe-left) - var(--safe-right) - 210px); }
+#hamburger { position: absolute; left: var(--safe-left); top: var(--safe-top); }
+
+/* The full disc captures movement. The center button also works as a jump. */
+#move-pad.glass {
+  position: absolute; left: var(--safe-left); bottom: var(--safe-bottom); width: var(--pad); height: var(--pad);
+  border-radius: 50%; background: color-mix(in srgb, var(--deep) 80%, transparent);
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  transition: opacity .15s;
+}
+#move-pad > .up { grid-area: 1 / 2; }
+#move-pad > .right { grid-area: 2 / 3; }
+#move-pad > .down { grid-area: 3 / 2; }
+#move-pad > .left { grid-area: 2 / 1; }
+#move-pad button { transition: background .1s; }
+#move-pad button .icon { width: 26px; height: 26px; stroke-width: 2.15; }
+#move-pad .up .icon { rotate: 180deg; }
+#move-pad > .jump { grid-area: 2 / 2; background: var(--raise); border: 1px solid var(--line); color: var(--accent); }
+#move-pad .jump .icon { width: 20px; height: 20px; }
+#move-pad button.pressed, #move-pad > .jump:active, #hamburger:active { background: var(--accent); color: var(--accent-ink); }
+
+/* Five thumb targets on the outer arc, with Walk inside it. */
+#quick-toggle, #quick-tools {
+  position: absolute; right: calc(var(--safe-right) + 8px); bottom: calc(var(--safe-bottom) + 8px);
+  width: 62px; height: 62px;
+}
+#quick-toggle {
+  color: var(--accent-ink); background: var(--accent); border: 1px solid var(--shine);
+  box-shadow: 0 4px 18px -3px var(--shadow), 0 0 0 5px color-mix(in srgb, var(--deep) 64%, transparent);
+  transition: transform .16s var(--ease);
+}
+#quick-toggle .icon { width: 26px; height: 26px; stroke-width: 1.85; }
+#quick-toggle:active { transform: scale(.95); }
+.fan-shade { position: absolute; inset: 0; background: radial-gradient(circle at right bottom, #080e1cd1, #0b101b52 330px, #10152121); }
+#mobile-controls.expanded :is(#hamburger, #move-pad) { visibility: hidden; }
+#mobile-controls.expanded { z-index: 21; }
+#quick-tools::before {
+  content: ''; position: absolute; right: 30px; bottom: 30px; width: var(--radius); height: var(--radius);
+  border: 1px solid #ffffff40; border-radius: 100% 0 0; border-right: 0; border-bottom: 0;
+}
+#quick-tools button {
+  position: absolute; right: calc(2px + var(--left) * var(--radius)); bottom: calc(2px + var(--up) * var(--radius));
+  width: 58px; height: 58px; gap: 2px; font-size: 11px; font-weight: 610; background: var(--deep);
+  animation: thumb-in .18s var(--spring); transition: background .12s, color .12s;
+}
+#quick-tools .icon { width: 22px; height: 22px; }
+#quick-tools button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+#quick-tools button:is(.hot, :active, :focus-visible) { color: var(--accent-ink); background: var(--accent); }
+@keyframes thumb-in { from { opacity: 0; scale: .84; } }
+
+/* Drill into one menu at a time instead of expanding beyond the screen. */
+#mobile-panel {
+  position: fixed; inset: var(--safe-top) auto auto var(--safe-left); margin: 0; padding: 6px;
+  width: min(360px, calc(100vw - var(--safe-left) - var(--safe-right))); box-sizing: border-box;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom)); border: 1px solid var(--line);
+  background: var(--deep); color: var(--text); border-radius: 24px; box-shadow: 0 16px 50px var(--shadow);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+#mobile-panel[open] { animation: drop .16s var(--ease); }
+#mobile-panel::backdrop { background: #080f1e66; }
+#mobile-panel > header {
+  position: sticky; top: -6px; display: flex; align-items: center; gap: 6px; padding: 3px;
+  background: var(--deep); z-index: 1;
+}
+#mobile-panel > header h2 { flex: 1; margin: 0 0 0 8px; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mobile-panel > header button {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--raise);
+}
+.mobile-list { padding: 4px; }
+.mobile-list .item { height: auto; min-height: 46px; font-size: 15px; gap: 12px; white-space: normal; }
+.mobile-list .item > span { min-width: 0; overflow-wrap: anywhere; }
+.mobile-list .item:active { background: var(--accent); color: var(--accent-ink); }
+.mobile-list .item[aria-checked=true]:not(:hover, :focus-visible) { color: var(--accent); }
+#mobile-panel #plan { width: 100%; padding-top: 6px; box-shadow: none; border: none; }
+#mobile-panel #plan svg { max-height: 51dvh; }
+#mobile-panel #plan .segments { flex-wrap: wrap; }
+#mobile-panel #plan .segments button { min-height: 42px; }
+#mobile-panel #plan h2 { white-space: normal; }
+
+/* Let active panels use the thumb area until the visitor closes them. */
+[data-mobile] body:has(.bar:not([hidden])) :is(#move-pad, #quick-toggle),
+[data-mobile] body:has(#inventory:not([hidden]), #profiler:not([hidden])) #mobile-controls,
+[data-mobile] body:has(#inventory:not([hidden])) :is(#corner, #door-progress) { display: none; }
+[data-mobile] body:has(#inventory:not([hidden])) #toasts .toast[data-kind=info]:not(:has(button:not(.round))) { display: none; }
+[data-mobile] #stack {
+  left: 50%; bottom: calc(var(--safe-bottom) + var(--pad) + 10px);
+  width: min(460px, calc(100vw - var(--safe-left) - var(--safe-right)));
+}
+[data-mobile] #stack:has(.bar:not([hidden])), [data-mobile] body:has(#inventory:not([hidden])) #stack { bottom: var(--safe-bottom); }
+[data-mobile] #stack .bar { width: 100%; min-width: 0; max-height: calc(100dvh - var(--safe-top) - 88px); overflow-y: auto; padding: 14px; }
+[data-mobile] #stack .row, [data-mobile] #card .row { flex-wrap: wrap; gap: 5px; }
+[data-mobile] #stack .row button { min-height: 42px; padding-inline: 10px; }
+[data-mobile] #stack .row .icon { display: none; }
+[data-mobile] #hint { flex-wrap: wrap; gap: 4px; white-space: normal; justify-content: center; }
+[data-mobile] #hotbar { max-width: 100%; overflow-x: auto; scrollbar-width: thin; --size: 44px; }
+[data-mobile] #hotbar > * { flex: none; }
+[data-mobile] body:not(:has(#inventory:not([hidden]))) #stack:not(.busy) #hotbar { display: none; }
+[data-mobile] #inventory {
+  width: min(740px, calc(100vw - var(--safe-left) - var(--safe-right)));
+  bottom: calc(var(--safe-bottom) + 70px); height: min(680px, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 70px));
+  padding: 12px; gap: 9px; --size: 56px;
+  grid-template: "head head" auto "groups groups" auto "grid info" minmax(0, 1fr) "store store" auto / minmax(0, 1fr) 30%;
+}
+[data-mobile] #inventory .groups { flex-direction: row; gap: 5px; }
+[data-mobile] #inventory .groups button { flex: none; min-height: 38px; gap: 8px; background: var(--raise); }
+[data-mobile] #inventory .groups button[aria-pressed=true] { background: var(--accent); }
+[data-mobile] #inventory .search input { height: 40px; font-size: 16px; }
+[data-mobile] #inventory .head .round { height: 44px; width: 44px; }
+html:not([data-mobile]) [data-ui=place-item] { display: none; }
+[data-mobile] #inventory .info { overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: thin; }
+[data-mobile] #inventory .info > * { flex: none; }
+[data-mobile] #inventory [data-ui=place-item] { justify-content: center; min-height: 42px; margin: 6px 0; padding: 0 6px; }
+[data-mobile] #inventory .styles { overflow: visible; }
+[data-mobile] #inventory .styles button { min-height: 38px; }
+[data-mobile] #inventory .store { padding-top: 6px; }
+[data-mobile] #inventory .store div { grid-template-columns: repeat(14, 42px); overflow-x: auto; scrollbar-width: thin; --size: 42px; }
+[data-mobile] #large .commands { max-width: 96vw; bottom: var(--safe-bottom); }
+[data-mobile] #large .commands .pill { padding: 0; width: 42px; height: 42px; }
+[data-mobile] #large .commands .pill .icon { margin: 0; }
+[data-mobile] #large .commands .pill span { position: absolute; clip-path: inset(50%); }
+[data-mobile] #large .close { top: var(--safe-top); right: var(--safe-right); }
+[data-mobile] #card { width: min(460px, 94vw); padding: 20px; }
+@media (max-height: 480px) {
+  [data-mobile] #inventory { grid-template: "groups head head" auto "groups grid info" minmax(0, 1fr) "groups store store" auto / 126px minmax(0, 1fr) 24%; }
+  [data-mobile] #inventory .groups { flex-direction: column; }
+  [data-mobile] #inventory .info .view { display: none; }
+  [data-mobile] #inventory .info h3 { margin-top: 0; }
+  [data-mobile] #inventory .store { padding: 0; }
+  [data-mobile] #inventory .store h3 { display: none; }
+  [data-mobile] #inventory .store div { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 42px; }
+  [data-mobile] #toasts { top: calc(var(--safe-top) + 50px); }
+  [data-mobile] #toasts .toast > span { max-height: 12dvh; }
+  [data-mobile] #stack:not(:has(.bar:not([hidden]))) { bottom: var(--safe-bottom); max-width: calc(100vw - 360px); }
+}

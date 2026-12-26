@@ -1,0 +1,62 @@
+{
+  "id": "studio",
+  "name": "Garden Studio",
+  "units": "feet",
+  "wall": 0.5,
+  "entry": "living",
+  "start": [5.5, 4, 0, 17],
+  "tour": [
+    {"title":"Garden room","text":"A low table faces the fireplace between the garden windows.","at":[5.5,4,0],"yaw":17},
+    {"title":"Bedroom","text":"The bed faces the entrance to the room.","at":[21.5,10,0],"yaw":19},
+    {"title":"Bath","text":"Look across the tiled floor toward the vanity and the shower.","at":[20,5.3,0],"yaw":119}
+  ],
+  "palette": {"plaster":"#efe7d9", "sage":"#718675", "clay":"#ad5739", "mist":"#ceded9"},
+  "levels": [{
+    "id": "main", "z": 0, "ceiling": 9,
+    "rooms": [
+      {"id":"living", "name":"Garden room", "rect":[0,0,18.5,18.5], "printed":[18,18], "floor":"oak", "wallMaterial":"plaster", "crown":true},
+      {"id":"bedroom", "rect":[18.5,7.5,10.5,11], "printed":[10,10.5], "floor":"oak", "wallMaterial":"mist"},
+      {"id":"bath", "rect":[18.5,0,10.5,7.5], "floor":"tile", "evidence":"estimated"}
+    ],
+    "openings": [
+      {"k":"door", "between":["living","out"], "side":"front", "at":4.5, "wide":3},
+      {"k":"door", "between":["living","bedroom"], "at":2.5, "wide":3},
+      {"k":"door", "between":["living","bath"], "wide":3, "hinge":"hi"},
+      {"k":"window", "between":["living","out"], "side":"back", "at":3.5, "wide":4.5, "sill":1.6, "head":7.8},
+      {"k":"window", "between":["living","out"], "side":"back", "at":15, "wide":4.5, "sill":1.6, "head":7.8},
+      {"k":"window", "between":["living","out"], "side":"left", "at":11.5, "wide":6, "sill":3.5, "style":"triple"},
+      {"k":"window", "between":["bedroom","out"], "side":"right", "wide":5},
+      {"k":"window", "between":["bath","out"], "side":"front", "wide":3, "sill":5.5}
+    ]
+  }],
+  "items": [
+    {"id":"hearth", "kind":"fireplace", "lit":true, "room":"living", "side":"back"},
+    {"id":"landscape", "kind":"picture", "room":"living", "side":"back", "offset":[0,0,5], "size":[3.8,0.15,2.6]},
+    {"id":"couch", "kind":"sofa", "at":[2.1,11.5], "turn":90, "evidence":"estimated"},
+    {"id":"reading-light", "kind":"lamp", "at":[2,16.4], "finish":"brass"},
+    {"id":"lounge", "kind":"armchair", "at":[13.5,12.4], "turn":-65, "finish":"clay"},
+    {"id":"woven-rug", "kind":"rug", "at":[7.6,11.5], "size":[10,8,0.06]},
+    {"id":"coffee-table", "kind":"table", "at":[7.5,11.5], "turn":90, "size":[4.3,2.2,1.4], "finish":"walnut"},
+    {"id":"still-life", "kind":"custom", "attach":"coffee-table", "offset":[0,0,1.4], "movable":true, "parts":[
+      ["box","sage",[[-1.4,-0.4],[-0.35,0.35],[0,0.12]]],
+      ["box","paper",[[-1.3,-0.5],[-0.3,0.3],[0.12,0.2]]],
+      ["turned","clay",[0.65,0,0,[[0.2,0],[0.32,0.35],[0.13,0.65],[0.13,0.8],[0.1,0.8],[0.1,0.65]]]],
+      ["bar","leaf",[[0.65,0,0.65],[0.73,0.24,1.5],0.025]],
+      ["ball","petal",[0.73,0.24,1.5,0.19,1,1,0.7]]
+    ]},
+    {"id":"kitchenette", "kind":"kitchen", "at":[12.5,1.3], "turn":180, "upper":true, "finish":"sage", "counter":"marble",
+      "units":[{"kind":"drawers","width":24},{"kind":"sink","width":30},{"kind":"cabinet","width":24},{"kind":"range","width":30}]},
+    {"id":"double-bed", "kind":"bed", "room":"bedroom", "side":"back", "finish":"sage"},
+    {"id":"nightstand", "kind":"table", "at":[27.6,17], "size":[1.7,1.7,2], "finish":"walnut"},
+    {"id":"bed-light", "kind":"lamp", "attach":"nightstand", "offset":[0,0,2], "size":[1.2,1.2,2.1]},
+    {"id":"basin", "kind":"vanity", "at":[22.7,1.25], "turn":180},
+    {"id":"wc", "kind":"toilet", "at":[26.7,1.5], "turn":180},
+    {"id":"shower", "kind":"shower", "at":[27.2,5.7], "turn":-90},
+    {"id":"roof", "kind":"roof", "at":[14.5,9.25,10], "size":[20,31,4.5], "turn":90},
+    {"id":"porch", "kind":"porch", "at":[4.5,-2.5], "size":[8,5,9]},
+    {"id":"lawn", "kind":"custom", "at":[0,0], "parts":[["box","grass",[[-50,80],[-50,70],[-0.25,-0.02]]]]},
+    {"id":"maple", "kind":"tree", "at":[3,25], "size":[10,9,14], "evidence":"estimated"},
+    {"id":"laurel", "kind":"shrub", "at":[16,22], "size":[7,4,4]},
+    {"id":"birch", "kind":"tree", "at":[-6,14], "size":[9,8,13], "finish":"autumn2"}
+  ]
+}
