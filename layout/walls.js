@@ -71,7 +71,7 @@ function opening(item, edge, feet, where, height) {
   const width = read('wide', k === 'door' ? 3 : 4), sill = read('sill', k === 'window' ? 2 : 0);
   const head = read('head', k === 'window' ? 7 : k === 'door' ? 6 + 8/12 : 8);
   const { length, straight } = wallLine(edge);
-  if (width <= 0 || width > length + EPS) fail(where, 'width does not fit the wall');
+  if (width <= 0 || width > length + EPS) fail(where, 'width does not fit the wall, wall length '+length.toFixed(3)+' ft');
   if (sill < 0 || head <= sill || head > height + 0.5) fail(where, 'invalid sill or head height');
   let center = length / 2;
   if (from !== undefined || gap !== undefined) {
@@ -82,7 +82,7 @@ function opening(item, edge, feet, where, height) {
     const high = (from === 'left') === (edge.faces.get(first) > 0);
     center = high ? length - offset - width / 2 : offset + width / 2;
   } else if (at !== undefined && at !== 'center') center = read('at');
-  if (center - width / 2 < -EPS || center + width / 2 > length + EPS) fail(where, 'opening extends beyond the wall');
+  if (center - width / 2 < -EPS || center + width / 2 > length + EPS) fail(where, 'opening extends beyond the wall, wall length '+length.toFixed(3)+' ft');
   // V001 uses absolute coordinates on axis-aligned walls and local distances elsewhere.
   const base = straight ? (edge.a[0] === edge.b[0] ? edge.a[1] : edge.a[0]) : 0;
   const lo = base + Math.max(0, center - width / 2), hi = base + Math.min(length, center + width / 2);
@@ -155,7 +155,14 @@ export function buildWalls(level, source, links, feet) {
     let candidates = find(pair, where, true);
     if (item.side !== undefined) candidates = candidates.filter(e => side(e, pair[0]) === item.side);
     if (!candidates.length) fail(where, 'no matching side for ' + pair);
-    if (candidates.length > 1) fail(where, 'ambiguous wall for ' + pair + ', specify a unique side');
+    // Number the matching edges in coordinate order, independent of the winding of the polygon.
+    if (item.segment !== undefined) {
+      if (!Number.isInteger(item.segment) || item.segment < 1 || item.segment > candidates.length)
+        fail(where,'invalid wall segment, choose 1 to '+candidates.length);
+      candidates = [candidates[item.segment-1]];
+    }
+    if (candidates.length > 1) fail(where, 'ambiguous wall for ' + pair + ', specify a unique side or segment ' +
+      candidates.map((e,j)=>(j+1)+' ['+e.a+'] to ['+e.b+']').join(', '));
     const edge = candidates[0];
     if (edge.omit) fail(where, 'wall was omitted by open');
     const o = opening(item, edge, feet, where, level.top - level.z);

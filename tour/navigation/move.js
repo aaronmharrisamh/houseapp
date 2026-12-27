@@ -10,7 +10,7 @@ const angle = (a, b) => { const d = ((a - b) % 360 + 540) % 360 - 180; return d;
 // ---- Rectangles on the floor plan ----------------------------------------------------
 
 // A turned rectangle: its middle, the direction of its length, and its two half sizes.
-const strip = (a, b, r, wall) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1e-9; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, u: l > 1e-6 ? [dx / l, dy / l] : [1, 0], w: l / 2 + (wall ? 0 : r), d: r }; };
+export const strip = (a, b, r, wall) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1e-9; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, u: l > 1e-6 ? [dx / l, dy / l] : [1, 0], w: l / 2 + (wall ? 0 : r), d: r }; };
 export const boxOf = (item, at, turn, box = item.shape.box) => { const [x, y] = outOf({ at, turn }, (box.x[0] + box.x[1]) / 2, (box.y[0] + box.y[1]) / 2); return { x, y, u: [Math.cos(turn * RAD), Math.sin(turn * RAD)], w: (box.x[1] - box.x[0]) / 2, d: (box.y[1] - box.y[0]) / 2 }; };
 const reach = (r, n) => Math.abs(r.u[0] * n[0] + r.u[1] * n[1]) * r.w + Math.abs(-r.u[1] * n[0] + r.u[0] * n[1]) * r.d;
 
@@ -23,6 +23,92 @@ export function apart(a, b) {
     if (deep < least) { least = deep; const s = far < 0 ? -1 : 1; best = [n[0] * s * deep, n[1] * s * deep]; }
   }
   return best;
+}
+
+// Intersect the time intervals in which the two boxes overlap on
+// each separating axis. This also catches a thin wall between two taps.
+function travelLimit(box, wall, dx, dy) {
+  let entry = -Infinity, exit = Infinity;
+  for (const n of [box.u,[-box.u[1],box.u[0]],wall.u,[-wall.u[1],wall.u[0]]]) {
+    const d = (box.x-wall.x)*n[0]+(box.y-wall.y)*n[1];
+    const speed = dx*n[0]+dy*n[1];
+    const edge = reach(box,n)+reach(wall,n);
+    // Use the same contact tolerance as apart(). A turn can leave a
+    // corner touching to within a rounding error. Sliding away is safe.
+    if (Math.abs(d)>=edge-.0001 && speed*d>=-1e-8) return 1;
+    if (Math.abs(speed)<1e-8) continue;
+    const a = (-edge-d)/speed, b = (edge-d)/speed;
+    entry = Math.max(entry,Math.min(a,b));
+    exit = Math.min(exit,Math.max(a,b));
+  }
+  if (exit<=Math.max(entry,0) || entry>=1) return 1;
+  if (entry<-.0001) {
+    // An imported piece can already touch the wall. Let it slide out.
+    const push = apart(box,wall);
+    if (push && dx*push[0]+dy*push[1]>=-1e-7) return 1;
+  }
+  return Math.max(0,entry-.005/Math.hypot(dx,dy));
+}
+
+// All coordinates here are feet. Rotate about the footprint center even
+// when a package puts the local origin on the back or corner of the item.
+export function furnitureStep(hold, walker, x, y, half = false) {
+  const {item,family} = hold, {turn,at,shape} = item;
+  const start = boxOf(item,at,turn), fraction = half ? .5 : 1;
+  const angle = (x || y ? 0 : 45)*fraction;
+  const dx = 2*fraction*(x*start.w*start.u[0]-y*start.d*start.u[1]);
+  const dy = 2*fraction*(x*start.w*start.u[1]+y*start.d*start.u[0]);
+  const base = walker.house.levelAt(hold.from.at[2]+shape.box.z[0]).z;
+  const floor = (u,v) => walker.ground(u,v,base+.05);
+  const parts = [...family].map(one => {
+    const box = boxOf(one,one.at,one.turn);
+    const low = base+one.at[2]-at[2]-shape.box.z[0];
+    const walls = walker.colliders.filter(c=>!c.off && !c.item &&
+      c.z1 > low+one.shape.box.z[0]+.001 && c.z0 < low+one.shape.box.z[1]-.001)
+      .map(c=>strip(c.a,c.b,c.r,c.wall));
+    return {box,walls};
+  });
+  let limit = 1;
+  if (!angle) {
+    for (const {box,walls} of parts) for (const wall of walls)
+      limit = Math.min(limit,travelLimit(box,wall,dx,dy));
+    // Avoid stepping across a stairwell or beyond the model.
+    const samples = Math.min(160,Math.ceil(Math.hypot(dx,dy)*limit*5));
+    for (let i=1; i<=samples; i++) {
+      const t = limit*i/samples;
+      if (floor(start.x+dx*t,start.y+dy*t) === null) { limit *= (i-1)/samples; break; }
+    }
+    if (limit < 1e-5) return null;
+  }
+  const position = t => {
+    const a = t*angle*RAD, c = Math.cos(a), s = Math.sin(a);
+    let u = start.x+dx*t*limit, v = start.y+dy*t*limit;
+    const rotate = (px,py) => [u+(px-start.x)*c-(py-start.y)*s, v+(px-start.x)*s+(py-start.y)*c];
+    if (angle) {
+      // Shift the whole family as a unit if a rotating corner reaches a wall.
+      for (let pass=0;pass<8;pass++) {
+        let adjusted = false;
+        for (const {box,walls} of parts) {
+          const [bx,by] = rotate(box.x,box.y);
+          const pose = {...box,x:bx,y:by,u:[box.u[0]*c-box.u[1]*s,box.u[0]*s+box.u[1]*c]};
+          for (const wall of walls) {
+            const m = apart(pose,wall);
+            if (!m) continue;
+            u += m[0]; v += m[1]; pose.x += m[0]; pose.y += m[1];
+            adjusted = true;
+          }
+        }
+        if (!adjusted) break;
+        if (pass===7) return null;
+      }
+    }
+    const z = floor(u,v);
+    if (z===null) return null;
+    const bottom = at[2]+shape.box.z[0];
+    return {at:[...rotate(at[0],at[1]),at[2]+(z-bottom)*t],turn:turn+angle*t};
+  };
+  const target = position(1);
+  return target && {position,target,limited:limit<1};
 }
 
 // ---- One movement ------------------------------------------------------------------------
@@ -46,7 +132,7 @@ export class Mover {
     const ray = this.picker.ray;
     ray.setFromCamera(new THREE.Vector2(...controls.spot()), controls.camera);
     const place = this.find(hold, ray.ray.origin, ray.ray.direction);
-    if (!place) return false;
+    if (!place) { if (hold.preview) hold.good = false; return false; }
     const { at, turn, good } = place, { item } = hold;
     hold.good = good;
     if (good) hold.last = { at: [...at], turn };
@@ -88,7 +174,14 @@ export class Mover {
     const flat = Math.hypot(direction.x, direction.z) / FOOT, limit = 22 / flat;
     t = Math.min(t, limit);
     x = origin.x / FOOT + direction.x / FOOT * t + off[0]; y = -origin.z / FOOT - direction.z / FOOT * t + off[1];
-    return this.settle(item, x, y, hold.want, hold.family);
+    const result = this.settle(item, x, y, hold.want, hold.family);
+    if (hold.preview && result.good) {
+      // The floor plane can continue behind a wall or under a staircase.
+      // Reject hidden drops so the preview cannot disappear on release.
+      const surface = this.picker.cast(origin, direction, { skip: hold.family, far: t });
+      if (surface && surface.feet[2] > result.at[2] + .28) result.good = false;
+    }
+    return result;
   }
 
   floorBelow(x, y, z) { return this.walker.ground(x, y, this.walker.house.levelAt(z - 0.5).z + 0.2); }
@@ -105,7 +198,7 @@ export class Mover {
     if (z === null) return { at: [x, y, item.at[2]], turn, good: false };
     const free = !!item.kind.free, low = z + 0.35, high = z + Math.max(0.5, box.z[1]), fixed = [], others = [];
     for (const c of this.walker.colliders) {
-      if (c.item && skip.has(c.item) || c.z1 <= low || c.z0 >= high) continue;
+      if (c.off || c.item && skip.has(c.item) || c.z1 <= low || c.z0 >= high) continue;
       if (Math.min(c.a[0], c.b[0]) - c.r > x + 9 || Math.max(c.a[0], c.b[0]) + c.r < x - 9 || Math.min(c.a[1], c.b[1]) - c.r > y + 9 || Math.max(c.a[1], c.b[1]) + c.r < y - 9) continue;
       (c.item ? others : fixed).push(strip(c.a, c.b, c.r, c.wall));
     }

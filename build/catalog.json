@@ -11,6 +11,9 @@
     "yaw": 0
   },
   "actions": {
+    "geometry": "geometry()",
+    "report": "report(input?)",
+    "match": "match(options)",
     "inspection": "inspection()",
     "info": "info()",
     "catalog": "catalog(query?)",

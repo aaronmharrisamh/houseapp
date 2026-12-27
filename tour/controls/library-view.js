@@ -15,7 +15,7 @@ export function libraryView(actions, toasts) {
       </button>
       <button type="button" data-ui="house-close" aria-label="Close house library">${icon('M6 6l12 12M18 6 6 18')}</button>
     </header>
-    <input type="file" data-ui="house-file" accept=".png,.gz,.gzip,.pack.json" hidden>
+    <input type="file" data-ui="house-file" accept=".png,.gz,.gzip,.json,.txt" hidden>
     <p class="library-hint">Drop a <b>blueprint PNG</b> or <b>.house.gz</b> file or press <kbd>Ctrl</kbd> + <kbd>V</kbd> to paste a copied house.</p>
     <p role="status" data-ui="house-message"></p>
     <div class="library-grid" role="group" aria-label="Available houses"></div>

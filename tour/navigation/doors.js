@@ -47,7 +47,7 @@ export class Doors {
   make({ wall, level, line, o, into, t }, id) {
     const { house } = this, middle = line.at((o.from + o.to) / 2), beside = [1, -1].map(side => house.zones[house.zoneAt(middle[0] + line.normal[0] * side * 0.6, middle[1] + line.normal[1] * side * 0.6, o.z0 + 3) - 1]), parents = beside.map(r => r?.closet ?? r?.id ?? 'out');
     const locked = !!o.note, closet = beside.find(r => r?.closet) ?? null, open = !locked && o.open > 0;
-    const door = { id, door: true, level: level.id, z: o.z0, middle, rooms: parents, closet, locked, auto: !!o.auto, outside: beside.some(r => !r), part: open ? 1 : 0, want: open ? 1 : 0, leaves: [], shown: true };
+    const door = { id, openingId: o.id, exterior: o.exterior, door: true, level: level.id, z: o.z0, middle, rooms: parents, closet, locked, auto: !!o.auto, outside: beside.some(r => !r), part: open ? 1 : 0, want: open ? 1 : 0, leaves: [], shown: true };
     const width = (o.to - o.from) / (o.leaves ?? 1) - 0.02, height = o.z1 - o.z0 - 0.04, swing = o.swing || o.auto || o.open || SWING;
     for (const side of o.leaves === 2 ? ['lo', 'hi'] : [o.hinge]) {
       // The leaf turns around the pins of its hinges, at the face of the wall. So an open leaf stands free in its opening.

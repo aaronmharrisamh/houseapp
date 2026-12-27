@@ -3,7 +3,7 @@ import { visitURL } from '../../blueprint/catalogue.js';
 // or a key moves into it, the menu comes out of the capsule.
 import { isFull, setFull } from './corner.js';
 import { icon } from '../shared/icons.js';
-import { setSound, sound, soundOn } from '../shared/sound.js';
+import { sound, soundOn } from '../shared/sound.js';
 import { setTheme, theme } from '../shared/theme.js';
 
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
@@ -27,7 +27,7 @@ export class TopMenu {
       ['File', () => [
         { name: 'Home', act: () => location.assign(visitURL('?')) },
         { name: 'Houses', act: () => tour.library.open() },
-        { name: 'Open in House Studio', act: () => {
+        { name: 'Edit with AI', act: () => {
           if (tour.library.key.startsWith('temporary-')) {
             tour.ui.message('This visit is temporary. Save the house file, then open it in House Studio.');
             return;
@@ -55,10 +55,7 @@ export class TopMenu {
         { name: 'Theme', list: one([['auto', 'Same as this PC'], ['dark', 'Dark'], ['light', 'Light']], theme, setTheme) },
         { name: 'Quality', list: one([['sd', 'SD · Automatic (60 FPS)'], ['auto', 'HD · Automatic (30 FPS)'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], tour.quality, tour.setQuality) },
         { name: 'FPS profiler', act: () => tour.profiler.toggle(), on: tour.profiler.open, keys: 'F8' },
-        { name: 'Sound', act: () => {
-          setSound(!soundOn());
-          ui.toasts.show(soundOn() ? 'Sound on' : 'Sound off', { key: 'sound' });
-        }, on: soundOn() },
+        { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() },
         { name: 'Automatic doors', act: () => {
           tour.doors.setAutomatic(!tour.doors.automatic);
           ui.toasts.show(tour.doors.automatic ? 'Automatic doors on' : 'Automatic doors off', { key: 'doors' });
@@ -70,6 +67,7 @@ export class TopMenu {
       ]],
       ['Gameplay', ui => [
         { name: 'Furniture collisions', act: () => ui.toggleGhost(), on: !tour.walker.ghost },
+        { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() },
         { name: 'Jump scares', act: () => tour.scare.set(!tour.scare.on), on: tour.scare.on },
         ...(tour.scare.on ? [{ name: 'New door search', act: () => tour.scare.newSearch(), sign: 'door' }] : []),
       ]],

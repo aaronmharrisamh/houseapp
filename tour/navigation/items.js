@@ -164,6 +164,7 @@ export class Items {
 
   // Joins the items of the rooms that changed. all does all rooms at once, and otherwise one room at each call.
   settle(all = false) {
+    const changed = this.dirty.size > 0;
     for (const name of [...this.dirty]) {
       const items = this.list.filter(i => i.room === name && !i.held);
       this.dirty.delete(name);
@@ -193,8 +194,9 @@ export class Items {
         let from = 0;
         for (const [item, g] of parts) { const count = g.attributes.position.count; item.ranges.push([mesh, from, count]); from += count; }
       }
-      if (!all) return true;
+      if (!all) { this.onSettled?.(); return true; }
     }
+    if (changed) this.onSettled?.();
     return false;
   }
 
@@ -231,7 +233,12 @@ export class Items {
 
   // ---- For the light, the pictures and the files ----
 
-  changed() { this.touched = performance.now(); this.version = (this.version ?? 0) + 1; this.onChange?.(); }
+  changed() {
+    this.touched = performance.now();
+    this.version = (this.version ?? 0) + 1;
+    this.walker.routeRevision++;
+    this.onChange?.();
+  }
   // Goes to a list of items with their numbers, and changes only what is different. Undo uses it.
   async apply(list) {
     await loadModels(modelsOf(list));

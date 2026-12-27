@@ -163,3 +163,35 @@ button:hover,.button:hover,select:hover,.dock button:hover,.dock button[aria-pre
 #offlineGuide h1 { font-size:2em; max-height:none }
 #offlineGuide p { white-space:normal; margin-bottom:14px }
 #offlineGuide pre { background:#153831; color:#fff; padding:16px; border-radius:6px }
+/* The first page has no dependency on a 3D device. */
+body.ai-start{height:auto;min-height:100dvh;background:radial-gradient(ellipse at 52% 4%,#99cafa,#559be6 42%,#2966b0 76%,#163e77 110%)}
+body.ai-start>:is(main,header,footer),body:not(.ai-start)>#aiWelcome{display:none}
+#aiWelcome{margin:auto;flex:none;display:block;width:min(100%,590px);padding:24px 14px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.ai-sheet{position:relative;border:1px solid #ffffffda;border-radius:32px;padding:36px clamp(16px,5vw,48px) 25px;text-align:center;background:linear-gradient(155deg,#fffffff5,#edf6ffed);box-shadow:0 20px 64px #0c377243;color:#132843}
+.ai-sheet .ai-home{position:absolute;left:26px;top:23px;text-decoration:none;font-size:15px;font-weight:600}
+.ai-sheet .ai-mark{width:68px;margin:auto;padding:6px;border-radius:18px;background:linear-gradient(152deg,#63c7ff,#187af7 65%,#0d58d8);box-shadow:0 5px 14px #1051bc3d,inset 0 2px 3px #ffffff88}
+.ai-sheet svg{display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.ai-sheet .ai-mark svg{stroke:white;stroke-width:4;width:100%}
+.ai-sheet h1{overflow:visible;max-height:none;font-family:inherit;font-weight:690;font-size:clamp(25px,5.5vw,36px);letter-spacing:-.045em;line-height:1.12;margin:20px 0 12px}
+.ai-sheet p{color:#455e7d;font-size:16px;line-height:1.5}
+.ai-actions{display:grid;gap:11px;margin-top:26px}
+.ai-actions>:is(a,button){display:flex;align-items:center;justify-content:flex-start;padding:17px 20px;gap:17px;border:1px solid #dce8f5;border-radius:17px;color:#173454;background:white;text-align:left;text-decoration:none;box-shadow:0 2px 5px #103a6b09;font-size:17px;font-weight:620;letter-spacing:-.015em}
+.ai-actions svg{width:26px;height:26px;flex:none;color:#0869d9}
+.ai-actions small{display:block;font-weight:400;font-size:14px;margin-top:3px;color:#516882;letter-spacing:0}
+.ai-actions>:is(a,button)::after{content:'›';margin-left:auto;font-size:25px;font-weight:400;color:#7193b6}
+.ai-actions>:hover,.ai-actions>:focus-visible,.ai-actions>[aria-expanded=true]{border-color:#91bdf1;background:#f9fcff}
+.ai-actions #aiPrompt{background:#0869d9;border-color:#0869d9;color:white}
+#aiPrompt:is(:hover,:focus-visible){background:#065abf}
+.ai-actions #aiPrompt :is(svg,small),.ai-actions #aiPrompt::after{color:#f2f8ff}
+.ai-meta{margin-top:22px;color:#526883;font-size:13px}
+.ai-meta a,.ai-back{text-decoration:none}
+#aiInput{margin-top:14px}
+#aiScript{height:112px;background:white;width:100%;font-size:16px}
+#aiStatus:not(:empty){white-space:pre-wrap;overflow-wrap:anywhere;margin:15px auto 0;text-align:left;font-size:14px;max-height:11em;overflow:auto;user-select:text}
+#reportText{height:32vh}
+.ai-plain{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
+#aiCopyFix{margin-top:10px}
+#aiCopyNotice{display:block}
+#aiStatus textarea{width:100%;min-height:8em}
+#problem{white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:480px){.ai-sheet p{font-size:15px}.ai-actions>:is(a,button){padding:14px 12px;gap:10px}.ai-actions small{font-size:13px}.ai-sheet{border-radius:24px}.ai-sheet .ai-home{left:17px}.ai-actions{margin-top:18px}}

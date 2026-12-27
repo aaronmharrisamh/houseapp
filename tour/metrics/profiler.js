@@ -19,7 +19,8 @@ const template = `
     <dl>
       <div><dt title="95 percent of frame intervals were this short or shorter">P95 frame</dt><dd data-stat="p95"></dd></div>
       <div><dt title="Mean time inside measured JavaScript stages">CPU avg</dt><dd data-stat="cpu"></dd></div>
-      <div><dt title="Sampled GPU draw spans. This work can overlap the CPU.">GPU avg</dt><dd data-stat="gpu"></dd></div>
+      <div><dt title="Longest main-thread work for a walk request">Route CPU</dt><dd data-stat="route"></dd></div>
+      <div><dt title="Sum of complete GPU passes. This work can overlap the CPU.">GPU avg</dt><dd data-stat="gpu"></dd></div>
     </dl>
     <div class="caption"><b>Frame time</b><span data-stat="late"></span></div>
     <div class="bins" aria-label="Frame time histogram in milliseconds"></div>
@@ -154,8 +155,9 @@ export class Profiler extends FrameCapture {
     this.progress.style.width = s.durationMs / 200 + '%';
     if (this.compacted) return;
     fields.p95.textContent = frames ? s.p95Ms.toFixed(1) + ' ms' : '—';
+    fields.route.textContent = s.routes.mainMs ? number(s.routes.mainMs.max) + ' ms' : '—';
     fields.cpu.textContent = metrics.cpuMs ? metrics.cpuMs.average.toFixed(1) + ' ms' : '—';
-    fields.gpu.textContent = metrics.gpuMs ? metrics.gpuMs.average.toFixed(1) + ' ms' : this.unsupported ? 'N/A' : '—';
+    fields.gpu.textContent = metrics.passMs ? metrics.passMs.average.toFixed(1) + ' ms' : this.unsupported ? 'N/A' : '—';
     fields.late.textContent = frames ? (100 * s.overTarget / frames).toFixed(1) + '% over ' + s.targetMs.toFixed(2) + ' ms' : 'ms';
     const peak = Math.max(1, ...s.histogram.map(bin => bin.count));
     this.bars.forEach((bar, i) => {
@@ -189,7 +191,8 @@ export class Profiler extends FrameCapture {
     const calls = metrics.drawCalls?.average, last = s.resolutions.at(-1);
     this.note.textContent = [s.backend, s.renderSizes.at(-1)?.replace('x', '×'),
       last && ('Shadows ' + (last.shadowScale ? Math.round(100 * last.shadowScale) + '%' : 'off')),
-      this.gpu ? (metrics.gpuMs?.samples ?? 0) + ' GPU samples'
+      last?.simple && 'Simple surfaces',
+      this.gpu ? (metrics.passMs?.samples ?? 0) + ' GPU samples'
         : calls != null && Math.round(calls).toLocaleString() + ' draws/frame'].filter(Boolean).join('  ·  ');
   }
 

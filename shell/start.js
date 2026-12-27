@@ -1,10 +1,7 @@
 // The landing page must work without a graphics device. Start only the
 // selected mode.
-import { exposeBlueprint } from '../blueprint/agent.js';
 import { demoHome, initialHouse, visitURL } from '../blueprint/catalogue.js';
-import { welcome } from './welcome.js';
 
-exposeBlueprint();
 const options = new URLSearchParams(location.search);
 const home = document.getElementById('welcome');
 const loading = document.getElementById('loading');
@@ -55,16 +52,19 @@ async function boot() {
   if (options.has('studio')) {
     home.remove();
     page.dataset.screen = 'studio';
-    loading.querySelector('h1').textContent = 'House Studio';
+    loading.querySelector('h1').textContent = 'Let AI Build the Home';
     const { openStudio } = await import('./studio.js');
     return openStudio();
   }
+  const { exposeBlueprint } = await import('../blueprint/agent.js');
+  exposeBlueprint();
   const key = options.get('house');
   if (key || options.has('tools') || options.has('demo')) return tour(key || demoHome.key);
   loading.hidden = true;
   page.dataset.screen = 'home';
   home.querySelector('.home-editor').href = visitURL('?studio').href;
   home.hidden = false;
+  const { welcome } = await import('./welcome.js');
   await welcome(home, selection => tour(selection).catch(failed));
 }
 boot().catch(failed);

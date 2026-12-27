@@ -73,7 +73,7 @@ export function installLibrary(tour, entry, materials) {
       await preflight(candidate, materials);
       const next = await remember(portable, candidate);
       navigate(next);
-    }),
+    }, async(...args)=>(await import('../../build/imports.js')).viewerInput(...args)),
     save: () => save(),
     saveAs: name => save(name),
     restore() {

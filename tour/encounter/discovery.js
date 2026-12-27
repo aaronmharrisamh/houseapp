@@ -6,13 +6,31 @@ export function discoveryTarget(total, random = Math.random) {
   return Math.min(total, first + Math.floor(random() * (total - first + 1)));
 }
 
+// A package can have several exterior doors, or an interior-only escape
+// point. Prefer a marked entrance, then the entry room and the start position.
+export function entranceDoor(doors, house) {
+  const [x, y, z] = house.start ?? [0, 0, 0];
+  const rank = d => [
+    /(?:^|[-_ ])(?:front-door|main-entry|entrance|entry-door)(?:$|[-_ ])/i.test(d.openingId || d.id) ? 0 : 1,
+    d.rooms?.includes(house.entry) ? 0 : 1,
+    Math.abs(z - d.z), Math.hypot(x - d.middle[0], y - d.middle[1])
+  ];
+  const options = doors.filter(d => !d.locked && (d.exterior ?? d.outside));
+  return options.sort((a, b) => {
+    const left = rank(a), right = rank(b);
+    for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return left[i] - right[i];
+    return 0;
+  })[0];
+}
+
 // A double door counts once. A door already open on arrival only counts
 // when the visitor walks through it. Ignore teleports and changing levels.
 export class DoorDiscovery {
-  constructor(doors, random = Math.random) {
+  constructor(doors, random = Math.random, house = {}) {
+    this.entrance = entranceDoor(doors, house);
     this.unvisited = new Map();
     for (const door of doors) {
-      if (door.locked) continue;
+      if (door.locked || door === this.entrance) continue;
       const angle = door.leaves[0].closed * Math.PI / 180;
       this.unvisited.set(door, {
         u: Math.cos(angle), v: Math.sin(angle),

@@ -9,6 +9,7 @@ import { filesReady } from '../tour/shared/assets.js';
 import { kinds, shapeOf, modelsOf, loadModels } from '../tour/shared/catalog.js';
 import { checkFurnishing, download, toFile } from '../tour/navigation/files.js';
 import { History } from '../tour/navigation/history.js';
+import { showOriginal } from '../tour/navigation/installed.js';
 import { Items } from '../tour/navigation/items.js';
 import { Mover } from '../tour/navigation/move.js';
 import { addFile, recall } from '../tour/navigation/own.js';
@@ -32,8 +33,10 @@ import { EYE } from '../tour/navigation/walk.js';
 import { Controls } from '../tour/navigation/controls.js';
 import { FloorPlan } from '../tour/navigation/plan.js';
 import { makeLight, makeMirrors } from '../tour/lighting/light.js';
+import { makeVisibility } from '../tour/lighting/visible.js';
+import { simpleSurfaces } from '../tour/lighting/easy.js';
 import { Interface } from '../tour/controls/ui.js';
-import { MobileControls } from '../tour/controls/mobile.js';
+import { MobileControls, compact } from '../tour/controls/mobile.js';
 
 const options = new URLSearchParams(location.search);
 const page = document.documentElement, status = document.getElementById('status');
@@ -109,23 +112,28 @@ export async function start(entry) {
   const automaticMode = name => name === 'auto' || name === 'sd';
   const validMode = name => automaticMode(name) || Object.hasOwn(levels, name);
   let preferred = options.get('quality');
-  try { if (!preferred && !calm) preferred = localStorage.getItem(modeKey); } catch { /* storage blocked */ }
-  let level = validMode(preferred) ? preferred : 'sd';
+  try { if (!validMode(preferred) && !calm) preferred = localStorage.getItem(modeKey); } catch { /* storage blocked */ }
+  let level = validMode(preferred) ? preferred : compact.matches ? 'auto' : 'sd';
   let width, height, baseRatio;
-  const applyResolution = ({ sceneScale, shadowScale }) => {
+  const surfaces = simpleSurfaces(renderer,scene,camera,light,failed => {
+    if (failed && level === 'sd') configure();
+    else budget.gap();
+  });
+  const applyResolution = ({ sceneScale, shadowScale, simple = false }) => {
     // Changing only contact shadows must not clear the main canvas.
     const ratio = baseRatio * sceneScale;
     if (width !== resolution.width || height !== resolution.height || ratio !== renderer.getPixelRatio())
       renderer.setDrawingBufferSize(width, height, ratio);
     Object.assign(resolution, { width, height, sceneScale, shadowScale });
     light.setContact(shadowScale);
+    surfaces.request(level === 'sd' && simple);
     page.dataset.quality = shadowScale ? level : 'low';
   };
   function configure() {
     const limit = level === 'sd' ? levels.low : levels[level] ?? levels.high;
     baseRatio = Math.min(devicePixelRatio, limit.ratio, Math.sqrt(limit.pixels / (width * height)));
     const pixels = Math.floor(width * baseRatio) * Math.floor(height * baseRatio);
-    budget.reset(pixels, level);
+    budget.reset(pixels, level, !surfaces.failed);
     if (automaticMode(level)) applyResolution(budget.current);
     else applyResolution({ sceneScale: 1, shadowScale: level === 'low' ? 0 : contactScale(pixels * (level === 'medium' ? 3 : 1)) });
   }
@@ -157,10 +165,7 @@ export async function start(entry) {
   // Hides or shows all the furniture. A person can walk through a place that is empty.
   const showFurniture = show => {
     furnished = show;
-    for (const { group, blocks } of furniture) {
-      group.visible = show;
-      for (const block of blocks) block.off = !show;
-    }
+    for (const piece of furniture) showOriginal(piece,show,piece.removed);
     items.show(show);
     items.changed();
     // A person who stands where the furniture comes back moves to the nearest free place.
@@ -186,7 +191,9 @@ export async function start(entry) {
   const fixedBlocks = entry.data.groups.filter(g => g.kind === 'fixed').flatMap(g => g.blocks ?? []);
   const tour = { adaptive: () => automaticMode(level), packageFurniture: furniture, fixedBlocks, materials, budget, resolution, setQuality, quality: () => level, showFurniture, furnished: () => furnished, items, rooms, doors, stranger, picker, mover, light, furnishing: entry.key, furnishings, quiet, calm, parts, photos: house.views.length > 0, version: globalThis.HOUSE_VERSION ?? 'in development', mirrors, resize, canvas, house, scene, camera, renderer, walker, controls, plan, toWorld, EYE, hold: false };
   tour.pictures = 0;
+  tour.surfaces = surfaces;
   const profiler = tour.profiler = new Profiler(tour);
+  controls.onRoute = sample => profiler.route(sample);
   let meter = null;
   // The size of a piece in the catalog, or null while its model is not loaded.
   tour.shapeBox = ({ kind, style, more }) => { try { return shapeOf(materials, kind, style, more).box; } catch { return null; } };
@@ -195,25 +202,31 @@ export async function start(entry) {
     plan.update(walker.x, walker.y, walker.z, controls.yaw);
     meter?.mark('Floor plan');
     const p = camera.position;
-    mirrors.update(p.x / FOOT, -p.z / FOOT, p.y / FOOT);
+    const mirror = mirrors.update(p.x / FOOT, -p.z / FOOT, p.y / FOOT);
     meter?.mark('Mirrors');
+    // Stairs, exterior views and unassigned mirrors need both floors.
+    const stairs = Math.abs(house.levelAt(walker.z).z - walker.z) > .01;
+    const unknownMirror = mirror == null && Object.values(mirrors.planes).some(m => m.visible);
+    tour.visibility?.update(p.x / FOOT, -p.z / FOOT, p.y / FOOT, mirror, tour.showAll || stairs || unknownMirror);
+    meter?.mark('Visibility');
     doors.look(camera);
     meter?.mark('Door fading');
     items.look(p);
     imported.updateFurniture(walker);
     updateLamps(camera);
     meter?.mark('Furniture fading');
-    light.draw(meter);
+    surfaces.draw(meter ?? (profiler.timing ? profiler : null));
   };
   let marked = '', rings = '', turnOf = 0;
   tour.step = seconds => {
     controls.step(seconds);
     meter?.mark('Camera and collisions');
     // A piece in the hand follows the pointer, also while the person walks. Its light and its shadow follow a little later.
-    if (mover.hold?.started && mover.follow() && !mover.hold.preview) {
+    if (mover.hold?.started && !mover.hold.manual && mover.follow() && !mover.hold.preview) {
       items.moves = (items.moves ?? 0) + 1;
       if (turnOf++ % 3 === 0) light.shadows();
     }
+    tour.ui.mobile?.pickup.step();
     meter?.mark('Moving furniture');
     const of = tour.ui.marked();
     meter?.mark('Pointer picking');
@@ -221,7 +234,7 @@ export async function start(entry) {
     rings = tour.ui.marker.step(seconds, controls.keys.size || controls.pad[0] || controls.pad[1] || controls.mouseLocked ? null : tour.ui.spot, controls.goal);
     meter?.mark('Selection and markers');
     rings += tour.scare.step(seconds);
-    meter?.mark('Pathfinding');
+    meter?.mark('Encounter');
     rings += stranger.step(seconds, camera);
     meter?.mark('Character animation');
     // The sun shines through a door that opens to the outside.
@@ -229,6 +242,7 @@ export async function start(entry) {
     if (!tour.ui.photo?.openDoors && doors.step(seconds, walker, clock).some(d => d.outside) && turnOf++ % 3 === 0) light.shadows();
     meter?.mark('Door movement');
     tour.ui.step(seconds, meter);
+    rings += tour.ui.measure.floor.step();
     meter?.mark('Interface and tour');
   };
   // The page draws at most each 11 ms, and it does not draw when nothing changes. So a still view needs no power.
@@ -245,7 +259,7 @@ export async function start(entry) {
     // A piece that was moved goes back into the drawing of its room a moment later.
     if (items.dirty.size && !items.busy && now - items.touched > 200 && items.settle()) still = 0;
     meter?.mark('Furniture batching');
-    const c = camera, next = [light.tracer.version, ...light.gain.value.toArray(), items.moves, walker.ghost, doors.version, marked, rings, ...c.position, ...c.quaternion, c.fov, level, resolution.shadowScale, canvas.width, canvas.height, furnished, light.sun.shadow.needsUpdate].join();
+    const c = camera, next = [light.tracer.version, tour.visibility?.version, surfaces.active, ...light.gain.value.toArray(), items.moves, walker.ghost, doors.version, marked, rings, ...c.position, ...c.quaternion, c.fov, level, resolution.shadowScale, canvas.width, canvas.height, furnished, light.sun.shadow.needsUpdate].join();
     still = next === state ? still + 1 : 0;
     state = next;
     if (still > 8 && !tour.shutter) { budget.gap(); meter = null; return; }
@@ -254,10 +268,11 @@ export async function start(entry) {
     if (tour.shutter) { tour.ui.marker.hide(); light.mark([]); }
     const automatic = automaticMode(level) && !document.hidden && !tour.ui.welcoming && !tour.shutter;
     if (automatic) {
+      // While the new shaders compile, keep the full finishes responsive.
       if (budget.draw(now)) applyResolution(budget.current);
     } else if (automaticMode(level)) budget.gap();
     meter?.mark('Adaptive quality');
-    if (automatic || meter) profiler.beginDraw(now, !!meter);
+    if (automatic || meter) profiler.beginDraw(now);
     tour.draw();
     if (automatic || meter) profiler.endDraw(!!meter);
     if (tour.shutter) { tour.shutter(createImageBitmap(canvas)); tour.shutter = null; }
@@ -321,6 +336,8 @@ export async function start(entry) {
   scene.remove(samples);
   status.textContent = renderer.backend.isWebGPUBackend ? 'WebGPU is active' : 'WebGL 2 is active';
   loading.finish();
+  tour.visibility = makeVisibility({house,light,structure,furniture,items,doors,rooms});
+  items.onSettled = tour.visibility.refresh;
   tour.blueprintChanged();
   page.dataset.ready = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
   canvas.focus({ preventScroll: true });

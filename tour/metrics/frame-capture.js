@@ -5,7 +5,7 @@ import { FrameWindow } from './frame-window.js';
 
 const stages = [
   'Camera and collisions', 'Moving furniture', 'Pointer picking', 'Selection and markers',
-  'Pathfinding', 'Character animation', 'Door movement', 'Item thumbnails',
+  'Encounter', 'Character animation', 'Door movement', 'Item thumbnails',
   'Interface and tour', 'Light tracing', 'Furniture batching', 'Reflection capture',
   'Exposure', 'Scene changes', 'Floor plan', 'Room search', 'Mirrors', 'Visibility',
   'Door fading', 'Furniture fading', 'Selection mask', 'Depth and normals',
@@ -13,6 +13,20 @@ const stages = [
   'Photo capture', 'Adaptive quality',
 ];
 const index = new Map(stages.map((name, i) => [name, i]));
+
+// Nested sections suspend their parents. The clock can round short passes
+// down to zero. Drop incomplete samples instead of guessing at missing work.
+export function passTime(parts, contact) {
+  const required = new Set(['Scene and shadows', 'Composite and effects']);
+  if (contact) for (const name of ['Depth and normals', 'Contact shadows', 'Shadow denoise', 'Bloom']) required.add(name);
+  let elapsed = 0;
+  for (const [name, ms] of parts) {
+    if (!Number.isFinite(ms) || ms < 0) return null;
+    if (ms > 0 || name !== 'Scene and shadows') required.delete(name);
+    elapsed += ms;
+  }
+  return required.size || !elapsed ? null : elapsed;
+}
 
 function distribution(values) {
   if (!values.length) return null;
@@ -30,6 +44,7 @@ export class FrameCapture {
   epoch = 0;
   nextQuery = 0;
   sections = [];
+  routes = [];
 
   constructor(tour) {
     this.tour = tour;
@@ -40,9 +55,16 @@ export class FrameCapture {
 
   record(on, clear = false) {
     this.gap();
+    this.routes = [];
     this.epoch++;
     if (clear) this.window.clear();
     this.recording = on;
+  }
+
+  // Requests can start between draws or inside the guide update. Keep their
+  // times separate so neither a worker wait nor a nested call inflates CPU time.
+  route(sample) {
+    if (this.recording && !document.hidden) this.routes.push(sample);
   }
 
   // Wait for the next eligible animation tick to measure the previous
@@ -61,21 +83,21 @@ export class FrameCapture {
   }
 
   mark(name) {
+    if (!this.recording) return;
     const now = performance.now();
     this.costs[index.get(name)] += now - this.boundary;
     this.boundary = now;
   }
 
   // Automatic quality and the profiler share a single pending readback.
-  // When the profiler is closed, only time the whole draw.
-  beginDraw(now, profiling) {
+  beginDraw(now) {
     if (this.pending || this.unsupported || now < this.nextQuery) return;
     const { renderer, adaptive, budget } = this.tour;
     this.nextQuery = now + 250;
     if (!renderer.backend.hasTimestamp) { this.unsupported = true; return; }
     try {
       this.timer ??= new GPUTimer(renderer);
-      if (profiling) this.sectionTimer ??= new GPUTimer(renderer);
+      this.sectionTimer ??= new GPUTimer(renderer);
       this.sections.length = 0;
       this.budgetRevision = adaptive() ? budget.revision : null;
       this.timer.begin();
@@ -104,23 +126,26 @@ export class FrameCapture {
       encounter: scare.scene, furnishing, quality: quality(), buffer: [canvas.width, canvas.height],
       sceneScale: resolution.sceneScale, shadowScale: resolution.shadowScale, decision: this.tour.budget.decision,
       drawCalls: render.drawCalls, triangles: render.triangles, renderPasses: render.frameCalls,
-      computePasses: compute.frameCalls, gpuMs: null,
+      computePasses: compute.frameCalls, gpuMs: null, passMs: null, simple: !!this.tour.surfaces?.active,
     };
   }
 
   endDraw(profiling) {
     if (profiling) this.context = this.frameContext();
     if (this.timing) {
-      if (profiling) this.section(null);
+      this.section(null);
       this.timing = false;
       const context = profiling ? this.context : null;
       const { epoch, budgetRevision } = this;
+      const contact = this.tour.light.contact;
       this.pending = Promise.all([this.timer.end(), ...this.sections]).then(([result, ...parts]) => {
-        if (!Number.isFinite(result?.delta) || result.delta <= 0) return;
-        // The quality and recording sessions can change independently.
-        if (budgetRevision !== null && this.tour.adaptive()) this.tour.budget.observeGPU(result.delta, budgetRevision);
+        // The whole span includes waits between submissions. Only complete
+        // passes enter the budget. It uses intervals if timestamps fail.
+        const total = passTime(parts, contact);
+        if (total !== null && budgetRevision !== null && this.tour.adaptive()) this.tour.budget.observeGPU(total, budgetRevision);
         if (!context || epoch !== this.epoch) return;
-        context.gpuMs = result.delta;
+        context.passMs = total;
+        if (Number.isFinite(result?.delta) && result.delta > 0) context.gpuMs = result.delta;
         context.gpuStages = {};
         for (const [name, ms] of parts) {
           if (Number.isFinite(ms) && ms > 0) context.gpuStages[name] = (context.gpuStages[name] ?? 0) + ms;
@@ -134,6 +159,10 @@ export class FrameCapture {
 
   finish() {
     this.mark('Adaptive quality');
+    if (this.routes.length) {
+      this.context.routes = this.routes;
+      this.routes = [];
+    }
     this.context.cpuMs = this.costs.reduce((a, b) => a + b, 0);
     this.previous = this.context;
   }
@@ -142,12 +171,14 @@ export class FrameCapture {
     const { renderer, version, walker, camera, furnished } = this.tour;
     const adapter = renderer.backend.device?.adapterInfo;
     const stats = this.window.snapshot();
-    const samples = { cpuMs: [], gpuMs: [], drawCalls: [], triangles: [], renderPasses: [], computePasses: [] };
+    const samples = { cpuMs: [], gpuMs: [], passMs: [], drawCalls: [], triangles: [], renderPasses: [], computePasses: [] };
     const rooms = new Map(), renderSizes = new Set(), resolutions = [], gpuFrames = [], gpuNames = new Set();
     const { targetMs } = this.tour.budget;
+    const routes = [];
     let overTarget = 0;
     this.window.forEach((ms, costs, frame, kept) => {
       if (ms > targetMs) overTarget++;
+      if (frame.routes) routes.push(...frame.routes);
       for (const key in samples) if (Number.isFinite(frame[key])) samples[key].push(frame[key]);
       if (frame.gpuStages) {
         gpuFrames.push(frame.gpuStages);
@@ -156,8 +187,8 @@ export class FrameCapture {
       const { quality, buffer: [width, height], sceneScale, shadowScale } = frame;
       let run = resolutions.at(-1);
       if (!run || run.quality !== quality || run.width !== width || run.height !== height ||
-          run.sceneScale !== sceneScale || run.shadowScale !== shadowScale) {
-        run = { quality, width, height, sceneScale, shadowScale, decision: frame.decision, frames: 0, ms: 0 };
+          run.sceneScale !== sceneScale || run.shadowScale !== shadowScale || run.simple !== frame.simple) {
+        run = { quality, width, height, sceneScale, shadowScale, simple: frame.simple, decision: frame.decision, frames: 0, ms: 0 };
         resolutions.push(run);
         const label = quality + ' ' + width + 'x' + height;
         renderSizes.delete(label); // the last entry is the latest size, even after recovery
@@ -177,13 +208,15 @@ export class FrameCapture {
     return {
       report: "Aaron's House Viewer FPS", version, capturedAt: new Date().toISOString(),
       method: 'Last 20 s of active draw intervals. FPS uses elapsed time. Frame histogram in ms. Idle, hidden and paused gaps excluded.',
-      timing: 'Top 20 exclusive CPU stages by total time. GPU draw spans sampled separately up to 4 times/s, excluding raw light tracing. CPU and GPU can overlap. Null means no valid samples.',
+      timing: 'Top 20 exclusive CPU stages by total time. GPU samples up to 4 times/s. gpuMs covers the draw span. passMs sums complete passes for automatic quality. CPU and GPU can overlap. Null means no valid samples.',
       backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2',
       adapter: adapter ? { vendor: adapter.vendor, architecture: adapter.architecture, fallback: adapter.isFallbackAdapter } : null,
       browser: navigator.userAgent, viewport: [innerWidth, innerHeight], pixelRatio: devicePixelRatio,
       targetMs, overTarget, resolutions, renderSizes: [...renderSizes],
       verticalFov: camera.fov, furniture: furnished(), ghost: walker.ghost,
       ...stats, gpuTop,
+      routes: { mainMs: distribution(routes.map(r => r.mainMs)),
+        elapsedMs: distribution(routes.map(r => r.elapsedMs)), requests: routes },
       metrics: Object.fromEntries(Object.entries(samples).map(([name, values]) => [name, distribution(values)])),
       rooms: [...rooms.values()].map(({ room, frames, ms, maxMs }) => ({ room, frames, averageMs: ms / frames, maxMs })),
     };

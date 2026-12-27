@@ -19,7 +19,7 @@ Use Node 24 for the local commands. Download `Builder.mjs` and `Preview.mjs` fro
 - [ ] 5. Record the listing date, source links and area per level.
 - [ ] 6. Make one small contact sheet for each set of pictures.
 - [ ] 7. Give each source an ID. Match each interior and exterior to its room.
-- [ ] 8. Separate current facts, earlier photographs and estimates.
+- [ ] 8. Record known property facts with their sources. Separate listed area, basement, garage and lot. Leave disputed figures out.
 - [ ] 9. Read each plan at full size. Copy the room names and printed dimensions.
 - [ ] 10. Read two printed spans per level. Use the labels when a drawing is not to scale.
 - [ ] 11. Set one origin. Align the stairs and outside walls across floors.
@@ -28,7 +28,7 @@ Use Node 24 for the local commands. Download `Builder.mjs` and `Preview.mjs` fro
 - [ ] 14. Add bays and recesses. Compare clear spans with the printed labels.
 - [ ] 15. Add shared walls, windows and doors. Check each door swing.
 - [ ] 16. Test the stair flights together. Include the first risers, landings and floor openings.
-- [ ] 17. Run `check` and `measure`. Resolve errors and explain each remaining warning.
+- [ ] 17. Run `check`, `measure` and `geometry`. Check each level and its floor openings. Resolve errors and explain each remaining warning.
 - [ ] 18. Run `walk` on the empty shell. Check every planned destination.
 - [ ] 19. Inspect each floor section and a view up and down every flight.
 - [ ] 20. Save the checked shell, room list and assumptions. Record any missing evidence.
@@ -69,7 +69,7 @@ Continue when this is true — Both walks pass. The kitchen, stairs and main roo
 - [ ] 5. Open a fresh House Studio tab. Drop the actual file onto the page.
 - [ ] 6. Check the starting camera, room selector and every tour stop.
 - [ ] 7. Toggle furniture. Verify the fixed details in the empty house.
-- [ ] 8. Check each level, stair landing and doorway from a walking height.
+- [ ] 8. Check each level, stair landing and doorway. Inspect the Plan, 3D and Exploded maps. Check that Auto follows you.
 - [ ] 9. Compare the front, rear and characteristic interior views with the same cameras.
 - [ ] 10. Check at least one bright and one dark room with Final lighting.
 - [ ] 11. Wait for `H.settled(revision)`. Record the renderer, quality and samples. Report any Preview fallback.
@@ -78,7 +78,7 @@ Continue when this is true — Both walks pass. The kitchen, stairs and main roo
 - [ ] 14. Save a small selection of the best renders. Identify the model version used.
 - [ ] 15. Rebuild in a clean folder. Compare the decoded V001 data and record the release hash.
 - [ ] 16. Test the file offline when you supply an offline viewer.
-- [ ] 17. List remaining estimates and visible differences. Distinguish them from verified details.
+- [ ] 17. Check the PNG floor areas and lot diagram against the report. Reopen the file. List remaining estimates and visible differences.
 - [ ] 18. Record elapsed time, tool failures, manual interventions and measured input sizes.
 - [ ] 19. Check the delivery list. Exclude listing pictures, browser profiles and private work files.
 - [ ] 20. Deliver the original PuttyPNG or JSON first. Include opening instructions, the test report and any requested tour.
@@ -92,6 +92,7 @@ Use `draft.json` for the shell. In this example, `release.json` is the corrected
 ```sh
 node Builder.mjs check draft.json --brief
 node Builder.mjs measure draft.json
+node Builder.mjs geometry draft.json
 node Builder.mjs walk draft.json
 node Builder.mjs build release.json home.house.gz
 node Builder.mjs verify home.house.gz --clean

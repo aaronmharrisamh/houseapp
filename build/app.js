@@ -9,10 +9,14 @@ import {exposeBlueprint} from '../blueprint/agent.js';
 import {makeAgent} from './agent.js';
 import {references} from './reference.js';
 import {drawPlan} from './plan.js';
+import {diagnosis,diagnosticReport} from './diagnostics.js';
+import {pasteMenu,transferFile} from '../blueprint/clipboard.js';
+import {editorInput} from './imports.js';
+import {editable} from './house-card.js';
 import {review} from './check.js';
 import {walkHouse} from '../layout/routes.js';
 import {measure} from './measure.js';
-import {openSource,pack} from './share.js';
+import {pack} from './share.js';
 import {resolveScript} from './script.js';
 import {phases} from './checkpoint.js';
 import {setupTransfers} from './transfers.js';
@@ -89,7 +93,10 @@ function status(text,error=false) {
 }
 function problem(e) {
   status('Check the input',true);
-  $('problem').textContent=e.message;
+  const msg=e.diagnostic??diagnosis({id:'script',message:e.message});
+  $('problem').textContent=msg+'\n'+e.message;
+  $('issueReport').hidden=false;
+  $('issueReport').onclick=()=>{ $('issue').close(); showReport(msg); };
   $('issue').showModal();
 }
 function task(fn) {return async (...args)=>{try{return await fn(...args);} catch(e){problem(e);}};}
@@ -133,6 +140,11 @@ function moved() {
   activeRoom=room?.id;
   $('levels').value=level.id;
   roomList();
+}
+function showReport(text) {
+  $('reportText').value=text;
+  $('reportNotice').textContent='';
+  $('reportBox').showModal();
 }
 function results(r,routes) {
   const title=document.createElement('h2'), text=document.createElement('pre');
@@ -187,6 +199,8 @@ function progress() {
 }
 async function load(input,edit=false) {
   if(busy) throw Error('Wait for the current revision.');
+  const furnished=input?.settings?.furnished;
+  input=editable(input);
   const incremental=input && (Object.hasOwn(input,'update') || Object.hasOwn(input,'furniture'));
   const next=structuredClone(resolveScript(input,source));
   edit=edit || incremental;
@@ -194,8 +208,11 @@ async function load(input,edit=false) {
   const checked=review(next);
   if(!checked.report.ok) {
     results(checked.report);
-    throw Error(checked.report.errors.map(e=>e.id+' — '+e.message).join('\n'));
+    const error=Error(checked.report.errors.map(e=>e.id+' — '+e.message).join('\n'));
+    error.diagnostic=diagnosticReport(next,checked).text;
+    throw error;
   }
+  if(typeof furnished==='boolean')checked.data.settings={...checked.data.settings,furnished};
   busy=true;
   $('editor').readOnly=true;
   $('export').disabled=true;
@@ -239,7 +256,8 @@ async function load(input,edit=false) {
     busy=false;
     $('editor').readOnly=false;
     $('export').disabled=!data || dirty;
-    $('shareScript').disabled=$('setsMenu').disabled=!data || dirty || !!source?.format;
+    $('shareScript').disabled=!data||dirty;
+    $('setsMenu').disabled=!data||dirty||!!source?.format;
     moved();
   }
   return {revision,id:data.id,report};
@@ -259,7 +277,10 @@ async function open(file,paste=false) {
       const parts=glbParts(await file.arrayBuffer());
       const added={id:'mesh-'+revision,kind:'custom',at:[stage.walker.x,stage.walker.y,stage.walker.z],parts};
       input={...source,items:[...source.items??[],added]};
-    } else input=await openSource(file);
+    } else {
+      input=await editorInput(file,data,load,status);
+      if(input===undefined)return;
+    }
     if (version!==revision || dirty) throw Error('The current script changed. Try the import again.');
     await load(input,mesh);
     tab(paste || mesh || input?.build || input?.furniture || input?.update?'draft':'rooms');
@@ -272,16 +293,18 @@ function clearInput() {
 }
 function pasteScript(e) {
   const target=e.target, clip=e.clipboardData;
-  if (!clip || document.querySelector('dialog[open]')) return;
-  const file=clip.files[0];
+  if (!clip) return;
+  const file=transferFile(clip);
+  if (!file&&document.querySelector('dialog[open]')) return;
   const text=clip.getData('text/plain').trim();
   const whole=target===$('editor') && target.selectionStart===0 && target.selectionEnd===target.value.length;
-  if (target!==$('incoming') && !whole) {
+  if (!file && target!==$('incoming') && !whole) {
     if (target.matches?.('textarea,input,select,[contenteditable]')) return;
     if (!file && !/^(?:\{|```|HARRISXR-)/.test(text)) return;
   }
   if (!file && !text) return;
   e.preventDefault();
+  if(file)document.querySelector('dialog[open]')?.close();
   if (busy || reading) return problem(Error('Wait for the current script to load.'));
   tab('draft');
   if (!file) {
@@ -292,7 +315,7 @@ function pasteScript(e) {
 }
 async function saveHouse() {
   const version=revision;
-  const result=await pack({...current(),settings:{...data.settings,furnished:furniture}});
+  const result=await pack({...current(),settings:{...data.settings,furnished:furniture}},source);
   if(version!==revision || busy || dirty) throw Error('The draft changed. Export the current revision.');
   download(result.file,result.name);
   status('Saved '+result.name);
@@ -304,8 +327,10 @@ export async function init(initial) {
     $('detail').textContent=(settled?'Indirect light · ':'Refining light · ')+samples+' samples';
   });
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick=()=>tab(b.dataset.tab);
-  setupTransfers({task,download,load,status,snapshot:()=>{current();return source;}});
+  setupTransfers({task,download,load,status,furnished:()=>furniture,snapshot:()=>{current();return source;}});
   setupChat(download);
+  $('aiReport').onclick=task(()=>{current();showReport(diagnosticReport(source,{data,report}).text);});
+  $('copyReport').onclick=()=>copyFrom($('reportText'),$('reportNotice'));
   $('feedback').onclick=task(()=>{
     const walk=walkHouse(current());
     $('notes').value=finalNotes(source,report,walk);
@@ -317,13 +342,15 @@ export async function init(initial) {
   $('copyNotes').onclick=()=>copyFrom($('notes'),$('noteNotice'));
   $('levels').onchange=roomList;
   document.addEventListener('paste',task(pasteScript));
+  pasteMenu(file=>open(file,true),text=>problem(Error(text)));
   $('discard').onclick=clearInput;
   $('tryAgain').onclick=task(()=>open(new Blob([$('incoming').value]),true));
   $('incoming').oninput=()=>{ $('retry').hidden=!$('incoming').value; };
   $('revert').onclick=()=>{
     syncEditor();
     $('export').disabled=false;
-    $('shareScript').disabled=$('setsMenu').disabled=!!source?.format;
+    $('shareScript').disabled=false;
+    $('setsMenu').disabled=!!source?.format;
     status('Edits reverted');
   };
   $('apply').onclick=task(()=>load(JSON.parse($('editor').value),true));
@@ -347,7 +374,7 @@ export async function init(initial) {
   });
   document.addEventListener('dragover',e=>e.preventDefault());
   document.addEventListener('drop',task(async e=>{
-    e.preventDefault(); const file=e.dataTransfer.files[0]; if(file)await open(file);
+    e.preventDefault(); const file=transferFile(e.dataTransfer); if(file)await open(file);
   }));
   $('save').onclick=()=>download(new Blob([$('editor').value],{type:'application/json'}),data.id+'.json');
   $('export').onclick=task(saveHouse);

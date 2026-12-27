@@ -7,6 +7,7 @@ const SQUARE = 2, NONE = [];                                // the squares of th
 export const EYE = 5.35;
 
 export class Walker {
+  routeRevision = 0;
   through = true;
   lift = 0;
   duck = 0;
@@ -166,10 +167,71 @@ export class Walker {
     for (let i = 1; i <= n; i++) {
       const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n;
       const g = this.ground(x, y, z);
-      if (g === null || this.touch(x, y, g, ghost)) return false;
+      if (g === null || Math.abs(g - z) > STEP || this.touch(x, y, g, ghost)) return false;
       z = g;
     }
     return Math.abs(z - b[2]) < 0.5;
+  }
+}
+
+// Only the collision data crosses the worker boundary. Scene objects, item
+// actions and the house's query functions stay on the page.
+function snapshot(w) {
+  return {
+    floors: w.floors.map(({poly,z,holes}) => ({poly,z,holes})),
+    flights: w.flights, stairTolerance: w.stairTolerance, through: w.ghost,
+    colliders: w.colliders.map(({a,b,r,z0,z1,item,off}) => ({a,b,r,z0,z1,item:!!item,off:!!off})),
+  };
+}
+
+function routeWorker() {
+  // Module workers do not share the page's three.js import map.
+  const text = `'use strict';
+    const RADIUS=${RADIUS}, BODY=${BODY}, STEP=${STEP}, SQUARE=${SQUARE}, NONE=[];
+    const inside=${inside}, flightHeight=${flightHeight}, flightLength=${flightLength};
+    ${Heap}
+    ${Walker}
+    onmessage = ({data:{map,from,to}}) => {
+      const walk = Object.assign(Object.create(Walker.prototype), map);
+      postMessage(walk.route(from,to));
+    };`;
+  const url = URL.createObjectURL(new Blob([text], {type:'text/javascript'}));
+  try { return new Worker(url); } finally { URL.revokeObjectURL(url); }
+}
+
+// One current destination per controller. Reuse a warm worker for completed
+// walks. Terminate a superseded search so a new click never waits behind it.
+export class RouteSearch {
+  cancel() { this.abort?.(); }
+
+  search(walker, from, to) {
+    this.cancel();
+    const start = performance.now();
+    return new Promise(resolve => {
+      let mainMs;
+      const finish = result => {
+        if (this.worker) this.worker.onmessage = this.worker.onerror = this.worker.onmessageerror = null;
+        this.abort = null;
+        resolve(result);
+      };
+      const stop = () => { this.worker?.terminate(); this.worker = null; };
+      this.abort = () => { stop(); finish(null); };
+      const fallback = event => {
+        event?.preventDefault?.();
+        stop();
+        this.disabled = true;
+        const at = performance.now(), path = walker.route(from, to);
+        finish({path, kind:'fallback', mainMs:(mainMs ?? at - start) + performance.now() - at});
+      };
+      if (this.disabled || typeof Worker === 'undefined') return fallback();
+      try {
+        this.worker ??= routeWorker();
+        this.worker.onerror = this.worker.onmessageerror = fallback;
+        this.worker.onmessage = ({data:path}) => finish({path, kind:'worker', mainMs});
+        this.worker.postMessage({map:snapshot(walker), from, to});
+        mainMs = performance.now() - start;
+      } catch { fallback(); }
+    });
   }
 }
 

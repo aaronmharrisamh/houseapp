@@ -6,6 +6,7 @@
   "required": ["levels"],
   "dependentRequired": {"build":["id"]},
   "properties": {
+    "property": {"$ref":"#/$defs/property"},
     "build": {"$ref":"#/$defs/build"},
     "sets": {"$ref":"#/$defs/sets"},
     "placements": {"$ref":"#/$defs/placements"},
@@ -107,6 +108,40 @@
     }
   },
   "$defs": {
+    "property": {
+      "description":"Optional facts. Use local feet in the house axes. A level or room ID must exist in the house.",
+      "type":"object","additionalProperties":false,
+      "properties":{
+        "ground":{"$ref":"#/$defs/id"},
+        "basements":{"type":"array","uniqueItems":true,"maxItems":32,"items":{"$ref":"#/$defs/id"}},
+        "uses":{"type":"object","maxProperties":8192,"propertyNames":{"$ref":"#/$defs/id"},"additionalProperties":{"enum":["living","garage","seasonal","other","void"]}},
+        "areas":{"type":"array","maxItems":128,"items":{
+          "type":"object","required":["source","scope","sqft"],"additionalProperties":false,
+          "properties":{
+            "scope":{"enum":["aboveGrade","living","floor","finished","unfinished","garage"]},
+            "level":{"$ref":"#/$defs/id"},
+            "sqft":{"type":"number","exclusiveMinimum":0,"maximum":1000000000},
+            "source":{"$ref":"#/$defs/factSource"},"date":{"$ref":"#/$defs/factDate"},"estimated":{"type":"boolean"}
+          },
+          "if":{"properties":{"scope":{"enum":["floor","finished","unfinished"]}}},
+          "then":{"required":["level"]}
+        }},
+        "parcel":{
+          "type":"object","required":["source"],"additionalProperties":false,
+          "anyOf":[{"required":["acres"]},{"required":["boundary"]},{"required":["dimensions"]}],
+          "dependentRequired":{"placed":["boundary"]},
+          "properties":{
+            "source":{"$ref":"#/$defs/factSource"},"date":{"$ref":"#/$defs/factDate"},"estimated":{"type":"boolean"},
+            "acres":{"type":"number","exclusiveMinimum":0,"maximum":1000000},
+            "dimensions":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","exclusiveMinimum":0,"maximum":100000}},
+            "boundary":{"description":"Simple polygon in feet. Omit a repeated end point.","type":"array","minItems":3,"maxItems":256,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","minimum":-100000,"maximum":100000}}},
+            "placed":{"description":"True only if the boundary and house share a known origin and orientation.","type":"boolean"}
+          }
+        }
+      }
+    },
+    "factSource":{"enum":["listing","survey","owner","plan","model","estimate"]},
+    "factDate":{"type":"string","format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},
     "build": {
       "type":"object","required":["phase","step"],"additionalProperties":false,
       "properties":{
@@ -319,6 +354,7 @@
           "maxItems": 2,
           "description": "Use two adjacent room IDs or [room ID, \"out\"] for the exterior."
         },
+        "segment": {"type":"integer","minimum":1,"description":"One-based wall index after side filtering. Sort by the lower endpoint, X then Y."},
         "side": {
           "enum": ["front","back","left","right"],
           "description": "Wall face of the first room. Use a side when multiple walls match."

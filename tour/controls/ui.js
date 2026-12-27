@@ -4,7 +4,8 @@ import { Album } from './album.js';
 import { Corner, setFull } from './corner.js';
 import { Guide, Lens } from './guide.js';
 import { icon } from '../shared/icons.js';
-import { FOOT, toWorld } from '../shared/kit.js';
+import { Measurements } from './measure.js';
+import { toWorld } from '../shared/kit.js';
 import { Pack, sizeText } from './pack.js';
 import { Actions, ContextMenu, nextOf } from './menu.js';
 import { Marker } from '../navigation/marker.js';
@@ -14,7 +15,6 @@ import { Toasts } from './toasts.js';
 import { Thumbs } from './thumbs.js';
 import { Toolbox } from './toolbox.js';
 
-const feet = inches => `${Math.floor(inches / 12)}'${inches % 12}"`;
 const REST = 200;               // milliseconds: the pointer rests this long on a thing before it lights up
 const $ = name => document.querySelector(`[data-ui=${name}]`);
 const label = (name, text, sign = null) => $(name).replaceChildren(...(sign ? [icon(sign)] : []), Object.assign(document.createElement('span'), { textContent: text }));
@@ -62,7 +62,7 @@ export class Interface {
     this.onChange = this.onPlaced = () => tour.commit();
     tour.actions = new Actions(tour);
     this.menu = new ContextMenu(tour);
-    controls.onMenu = e => this.menu.show(e);
+    controls.onMenu = e => this.measure.remove(e) || this.menu.show(e);
     this.top = new TopMenu(tour);
     tour.toolbox = new Toolbox(tour);
     this.corner = new Corner(tour);
@@ -86,9 +86,15 @@ export class Interface {
     controls.onArrive = () => { if (this.touring && this.state === 'walk') this.arrive(); };
 
     // Measure
+    this.measure = new Measurements(this);
     $('measure-end').onclick = () => this.setMeasure(false);
-    controls.onClick = (e, grab) => {
-      if (this.measureClick(e)) return;
+    controls.onClick = async (e, grab) => {
+      const pickup = this.mobile?.pickup;
+      if (pickup?.active) {
+        if (!pickup.active.family.has(controls.pick(e)?.item)) pickup.end();
+        return;
+      }
+      if (this.measure.click(e)) return;
       if (this.pack.hand) {
         if (e.pointerType === 'touch') {
           // A tap can begin and end between frames, without a hover preview.
@@ -101,9 +107,9 @@ export class Interface {
       this.choose(null);
       this.point();
       if (this.thing) return this.operate(this.thing);
-      if (controls.goBelow(e)) { sound('go'); this.guide.update(); }
+      if (await controls.goBelow(e)) { sound('go'); this.guide.update(); }
     };
-    controls.onPress = e => this.press(e);
+    controls.onPress = e => this.mobile?.active && e.pointerType === 'touch' ? null : this.press(e);
     // The wheel turns the piece in the hand. Without a piece, it changes the field of view.
     controls.onWheel = e => { if (!tour.mover.hold) return false; tour.mover.turn(e.deltaY > 0 ? 15 : -15); return true; };
 
@@ -115,6 +121,7 @@ export class Interface {
     $('photo-next').onclick = () => this.stepPhoto(1);
 
     addEventListener('keydown', e => {
+      if (this.mobile?.pickup.active && e.key === 'Escape') return this.mobile.pickup.end(true);
       if (tour.mover.hold && (e.code === 'KeyQ' || e.code === 'KeyE')) return tour.mover.turn(e.code === 'KeyQ' ? 15 : -15);
       if (e.key !== 'Escape') return;
       if (tour.mover.hold && !this.pack.hand) { tour.controls.grab = null; this.pack.ghost.hidden = true; return this.dropped(tour.mover.drop(true)); }
@@ -135,6 +142,7 @@ export class Interface {
     if (show !== this.furniture && !this.tour.changing && !this.tour.library?.shown)
       this.toasts.show(show ? 'Furniture shown' : 'Furniture hidden', { key: 'furniture', sign: 'sofa' });
     this.furniture = show;
+    this.mobile?.pickup.end();
     this.tour.showFurniture(show);
     this.tour.library?.rememberFurniture(show);
     if (!show) this.pack.select(null);
@@ -202,7 +210,7 @@ export class Interface {
 
   // The line above the hotbar: the name and the size of a piece, and what a person can do with it.
   hintFor() {
-    if (this.menu.open) return null;                 // the menu has the name and the size
+    if (this.menu.open || this.mobile?.pickup.active) return null;                 // the menu has the name and the size
     const { mover, controls } = this.tour, { hand } = this.pack, hold = mover.hold;
     if (hand && this.mobile?.active) return [hand.item.kind.name, 'Tap to place · Walk cancels'];
     if (hand) return [hand.item.kind.name, hold?.good === false ? 'It cannot stand here' : 'Click to put it down   Q E turn'];
@@ -218,7 +226,7 @@ export class Interface {
     if (this.chosen?.gone) this.chosen = null;
     if (this.pack.hand || mover.hold?.started) this.hover = this.thing = this.spot = null;
     if (this.pack.hand) { const { item } = this.pack.hand; item.group.visible = controls.mouseLocked || controls.pointer.inside; return { items: item.group.visible ? [item] : [], color: mover.hold?.good ? '#8fdcff' : '#ff5a4d' }; }
-    if (mover.hold?.started) return { items: items.family(mover.hold.item), color: mover.hold.good ? '#8fdcff' : '#ff5a4d' };
+    if (mover.hold?.started) return { items: items.family(mover.hold.item), strength: mover.hold.manual ? .52 : 1, color: mover.hold.good ? '#8fdcff' : '#ff5a4d' };
     this.point();
     if (this.hover && this.hover !== this.chosen) return { items: [this.hover], color: '#e9f6ff' };
     if (this.chosen) return { items: [this.chosen], color: '#8fdcff' };
@@ -246,8 +254,11 @@ export class Interface {
   }
 
   // Walks to a stop. If it is far away on a different route, the walk still goes through the house.
-  goStop(index, jump = false) {
+  async goStop(index, jump = false) {
     const { controls, walker } = this.tour, stop = this.stops[index];
+    const request = this.stopRequest = {};
+    this.rest = null;
+    controls.stopWalk();
     this.stop = index;
     this.pause(false);
     $('caption-title').textContent = stop.title;
@@ -256,7 +267,10 @@ export class Interface {
     label('tour-next', index + 1 < this.stops.length ? 'Next' : 'Finish');
     const place = walker.freeNear(...stop.at, 3) ?? stop.at;
     this.state = 'walk';
-    if (jump || !controls.walkTo(place, 7)) {
+    const found = jump ? false : await controls.walkTo(place, 7);
+    if (request !== this.stopRequest || !this.touring || this.paused) return;
+    if (found === null) { this.pause(true); return; }
+    if (!found) {
       walker.place(...place);
       controls.settle();
       controls.yaw = stop.yaw;
@@ -275,7 +289,11 @@ export class Interface {
     this.paused = on;
     label('tour-pause', on ? 'Continue' : 'Pause', on ? 'play' : 'pause');
     const { controls } = this.tour;
-    if (on) { this.rest = controls.path; if (controls.path) controls.path = null; }
+    if (on) {
+      this.stopRequest = null;
+      this.rest = this.state === 'walk';
+      controls.stopWalk();
+    }
     else if (this.rest && this.touring) { this.rest = null; this.goStop(this.stop); }
   }
 
@@ -283,7 +301,8 @@ export class Interface {
     if (!this.touring) return;
     this.touring = false;
     this.rest = null;
-    this.tour.controls.path = null;
+    this.stopRequest = null;
+    this.tour.controls.stopWalk();
     $('caption').hidden = true;
   }
 
@@ -308,7 +327,7 @@ export class Interface {
     }
     this.lens.step();
     this.facts();
-    this.drawMeasure();
+    this.measure.draw();
   }
 
   // ---- What is below the pointer ----
@@ -356,46 +375,7 @@ export class Interface {
   measureMode(on) {
     if (on) { this.endTour(); this.closePhoto(); }
     this.measuring = on;
-    this.points = [];
-    $('measure-bar').hidden = !on;
-    $('distance').hidden = true;
-    $('lines').toggleAttribute('hidden', !on);
-    this.tour.canvas.classList.toggle('measuring', on);
-    this.say();
-  }
-
-  say() {
-    const [a, b] = this.points;
-    this.distance = b ? Math.round(a.distanceTo(b) / FOOT * 12) : null;
-    $('measure-text').textContent = b ? `${feet(this.distance)}. Click to start a new measurement.` : a ? 'Click the second point.' : 'Click the first point.';
-  }
-
-  measureClick(e) {
-    if (!this.measuring) return false;
-    const hit = this.tour.controls.pick(e, { glass: true });
-    if (hit) {
-      if (this.points.length === 2) this.points = [];
-      this.points.push(hit.point.clone());
-      this.say();
-    }
-    return true;
-  }
-
-  drawMeasure() {
-    if (!this.measuring) return;
-    const { camera, canvas, controls } = this.tour, w = canvas.clientWidth, h = canvas.clientHeight;
-    let end = this.points[1];
-    if (this.points.length === 1 && controls.pointer.inside) end = controls.pick(controls.pointer, { glass: true })?.point;
-    const screen = p => { const v = p.clone().project(camera); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h, v.z < 1]; };
-    const line = $('line'), tag = $('distance'), a = this.points[0] && screen(this.points[0]), b = end && screen(end);
-    for (const [dot, p] of [[$('dot-a'), a], [$('dot-b'), b]]) { dot.toggleAttribute('hidden', !p?.[2]); if (p) { dot.setAttribute('cx', p[0]); dot.setAttribute('cy', p[1]); } }
-    const show = a?.[2] && b?.[2];
-    line.toggleAttribute('hidden', !show);
-    tag.hidden = !show;
-    if (!show) return;
-    for (const [k, v] of Object.entries({ x1: a[0], y1: a[1], x2: b[0], y2: b[1] })) line.setAttribute(k, v);
-    tag.textContent = feet(Math.round(this.points[0].distanceTo(end) / FOOT * 12));
-    tag.style.transform = `translate(${(a[0] + b[0]) / 2}px, ${(a[1] + b[1]) / 2}px) translate(-50%, -130%)`;
+    this.measure.sync();
   }
 
   // ---- Listing photo ----
@@ -416,7 +396,7 @@ export class Interface {
     this.restoreDoors();
     this.photo = view;
     controls.locked = true;
-    controls.path = null;
+    controls.stopWalk();
     walker.place(view.x, view.y, level.z);
     controls.yaw = view.yaw;
     $('picture').src = house.photoURL(view.photo);

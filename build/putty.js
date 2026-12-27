@@ -1,13 +1,17 @@
-// The standalone encoder and Studio use one Lab 37 profile. No DOM or renderer is required.
+// Lab 37 is retained for the original script profile and as a bridge to the
+// viewer's PPB1 clipboard carrier. Lab 38 produces the portable packet.
+import {makeNative,readNative} from '../blueprint/portable.js';
+import {hide,reveal,pixelLimit} from '../blueprint/pixels.js';
+import {readRGB,writeRGB} from '../blueprint/rgb.js';
 import {Envelope,PNG,Solid36} from './lab37.js';
+import {scriptSheet} from './script-sheet.js';
 import {lettering} from './lettering.js';
 
 const maxSource=16*1024*1024;
 const utf8=new TextEncoder();
 
-// Solid36 accepts a palette and one palette index per pixel. Draw the first plan
-// when its dimensions are numeric. Furniture and update cards get a chair icon.
-function blueprint(script,side,used,capacity) {
+// Solid36 accepts a palette and one palette index per pixel.
+function blueprint(script,side,used,capacity,compiled) {
   const palette=[[7,28,58],[16,55,91],[80,235,222],[246,252,255],[26,81,125],
     [161,210,255],[27,111,208],[10,42,77],[43,86,125]];
   const base=new Uint8Array(side*side);
@@ -32,7 +36,7 @@ function blueprint(script,side,used,capacity) {
       for(let i=Math.floor(Math.min(x,u)-r);i<=Math.max(x,u)+r;i++){
         const t=Math.min(1,Math.max(0,((i-x)*dx+(j-y)*dy)/length));
         const opacity=Math.round(8*(r-Math.hypot(i-x-t*dx,j-y-t*dy)));
-        if(opacity<=0)continue;
+        if(opacity<=0||i<0||j<0||i>=side||j>=side)continue;
         const k=j*side+i;
         if(opacity>ink.indexOf(base[k]))base[k]=ink[Math.min(opacity,8)];
       }
@@ -58,26 +62,7 @@ function blueprint(script,side,used,capacity) {
   for(const x of [25,487])for(const y of [125,395]){
     rect(x-6,y,13,1,5);rect(x,y-6,1,13,5);
   }
-  const entrance=script.entry && script.levels?.find(l=>l.rooms.some(r=>r.id===script.entry));
-  const rooms=(entrance || script.levels?.[0])?.rooms??[];
-  const shapes=rooms.map(r=>{
-    if (r.poly) return r.poly;
-    const [x,y,w,h]=r.rect??[];
-    return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
-  });
-  const points=shapes.flat();
-  if (points.length && points.length<=2000 && points.every(p=>p.length===2 && p.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000))) {
-    const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
-    const x=Math.min(...xs), y=Math.min(...ys), w=Math.max(...xs)-x, h=Math.max(...ys)-y;
-    const scale=Math.min(406/Math.max(w,.001),260/Math.max(h,.001));
-    for (const shape of shapes) {
-      const path=shape.map(([u,v])=>[256+(u-x-w/2)*scale,260-(v-y-h/2)*scale]);
-      for (const [i,[a,b]] of path.entries()) {
-        const [u,v]=path[(i+1)%path.length], n=Math.ceil(Math.hypot(u-a,v-b))||1;
-        for(let t=0;t<=n;t++) rect(a+(u-a)*t/n-2,b+(v-b)*t/n-2,5,5,3);
-      }
-    }
-  } else {
+  if(!script.levels||!scriptSheet(script,compiled,line,rect,brush)){
     rect(166,146,180,131,4);rect(154,277,204,26,3);
     for(const x of [166,326])rect(x,303,20,70,2);
     for(const x of [166,326])rect(x,146,20,131,3);
@@ -93,7 +78,31 @@ function blueprint(script,side,used,capacity) {
   return {base,palette};
 }
 
-export async function scriptPNG(script) {
+export async function portablePNG(name,data,script,compiled) {
+  const side=512;
+  const png=await makeNative(name,data,side);
+  const {pic}=await PNG.read(png);
+  const {body}=await Solid36.open(pic,side);
+  const bits=[1,2,3,4,5].find(n=>body.length<=pixelLimit(side,n));
+  if(!bits)return new Blob([png],{type:'image/png'});
+  const {base,palette}=blueprint(script,side,body.length,pixelLimit(side,5),compiled);
+  const rgba=new Uint8Array(side*side*4).fill(255);
+  for(let i=0;i<base.length;i++)rgba.set(palette[base[i]],4*i);
+  return writeRGB(await hide(rgba,body,side,bits),side);
+}
+
+export async function readPortable(file) {
+  if(!file?.size||file.size>4194304)throw Error('Use a PuttyPNG up to 4 MiB.');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes[24]===16)return readNative(bytes);
+  const {pixels,side}=await readRGB(bytes);
+  const body=await reveal(pixels,side);
+  // Reuse the original packet checks, including the per-file digest.
+  const pic=await Solid36.pack(body,{side},{base:new Uint8Array(side*side),palette:[[0,0,0]]});
+  return readNative(await PNG.write(pic,side));
+}
+
+export async function scriptPNG(script,compiled) {
   const raw=utf8.encode(JSON.stringify(script));
   if (raw.length>maxSource) throw Error('Use a JSON file for a script over 16 MiB.');
   const name=script.furniture?'furniture.json':script.update?'update.json':'house.json';
@@ -101,7 +110,7 @@ export async function scriptPNG(script) {
   const packet=await Envelope.frame([{name,data:raw}],raw,1,new Uint8Array(),zipped);
   const side=512,{capacity}=Solid36.layout({side});
   if (packet.length>capacity) throw Error('The compressed script is too large for this PNG. Send the sets separately or save JSON.');
-  const pixels=await Solid36.pack(packet,{side},blueprint(script,side,packet.length,capacity));
+  const pixels=await Solid36.pack(packet,{side},blueprint(script,side,packet.length,capacity,compiled));
   return new Blob([await PNG.write(pixels,side)],{type:'image/png'});
 }
 

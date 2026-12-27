@@ -36,7 +36,7 @@ function designOf(source, standard) {
       /^[a-z][a-zA-Z0-9]{0,31}$/.test(k) && !['constructor','prototype'].includes(k) &&
       (typeof v === 'boolean' || (Number.isFinite(v) && Math.abs(v) <= 100) ||
        (typeof v === 'string' && /^[\w .#-]{1,64}$/.test(v)))));
-    return { kind, shape: shapeOf(standard, kind.id, design.style, more) };
+    return { kind, more, shape: shapeOf(standard, kind.id, design.style, more) };
   } catch (error) {
     // An optional scan can be missing from the installed edition.
     console.warn('Using the packaged parts for', source.name, error.message);
@@ -44,10 +44,11 @@ function designOf(source, standard) {
   }
 }
 
-function addDesign(item, { kind, shape }, house) {
+function addDesign(item, { kind, shape, more }, house) {
   const { at, turn, cast } = item.source;
   const origin = toWorld(...at), angle = turn * Math.PI / 180;
   item.kind = kind;
+  item.more = more;
   item.lamps = shape.lamps;
   // The package picker expects world-space triangles. Transform the children,
   // keeping the root at identity and the shared catalog geometry untouched.
@@ -115,7 +116,7 @@ export function importScene(data, scene, standard, detailed = false, bind) {
     const open = line.openings.map(o => {
       if (o.k !== 'door') return o;
       const into = o.into === '+y' || o.into === '-x' ? 1 : -1;
-      const opening = { ...o, z0: level.z + o.sill, z1: level.z + o.head };
+      const opening = { ...o, exterior: wall.ext, z0: level.z + o.sill, z1: level.z + o.head };
       doorways.push({ wall: wall.id, level, line, o: opening, into, t: house.wallThickness });
       // V001 generates a solid collider for a locked doorway.
       return { ...o, k: o.note ? 'locked' : 'opening', auto: false };

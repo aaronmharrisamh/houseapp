@@ -1,5 +1,6 @@
-// The hotbar with nine slots, and the inventory. A slot holds { kind, style, more, count }. count is a number for
+// The hotbar with nine desktop slots or ten mobile slots, and the inventory. A slot holds { kind, style, more, count }. count is a number for
 // pieces from this house, and null for new pieces from the catalog, which never run out.
+import { TouchPack } from './touch-pack.js';
 import { GROUPS, kinds, loadModels, styleOf } from '../shared/catalog.js';
 import { icon } from '../shared/icons.js';
 import { sound } from '../shared/sound.js';
@@ -14,6 +15,8 @@ export class Pack {
     Object.assign(this, { tour, thumbs, slots: Array(HOT + STORED).fill(null), selected: null, group: 'Seating', styles: new Map(), carried: null, turn: null });
     const bar = this.bar = document.getElementById('hotbar'), box = this.box = document.getElementById('inventory');
     const round = (sign, title, act) => { const b = document.createElement('button'); Object.assign(b, { type: 'button', className: 'round', title, onclick: act }); b.setAttribute('aria-label', title); b.append(icon(sign)); return b; };
+    this.hot = HOT;
+    this.touch = new TouchPack(this);
     this.views = this.slots.map((_, i) => this.makeSlot(i));
     bar.append(...this.views.slice(0, HOT), round('sofa', 'Inventory (I)', () => this.toggle()));
     box.querySelector('.store > div').append(...this.views.slice(HOT));
@@ -22,6 +25,7 @@ export class Pack {
     this.search.oninput = () => this.fill();
     box.querySelector('[data-ui=inventory-close]').onclick = () => this.close();
     this.place = box.querySelector('[data-ui=place-item]');
+    this.grid.oncontextmenu = e => { if (this.hot === 10) e.preventDefault(); };
     this.place.onclick = () => {
       this.close();
       this.take(this.told);
@@ -39,6 +43,21 @@ export class Pack {
 
   get open() { return !this.box.hidden && !this.box.classList.contains('aside'); }
 
+  // Reuse the first stored position as slot ten on a phone. Switching
+  // layouts never rewrites the 36 positions in an existing save.
+  layout(mobile) {
+    const limit = mobile ? 10 : HOT;
+    if (this.hot === limit) return;
+    this.hot = limit;
+    const tenth = this.views[HOT];
+    if (mobile) this.bar.insertBefore(tenth, this.bar.lastElementChild);
+    else {
+      this.box.querySelector('.store > div').prepend(tenth);
+      tenth.removeAttribute('aria-pressed');
+    }
+    this.draw();
+  }
+
   makeSlot(index) {
     const b = document.createElement('button'), canvas = document.createElement('canvas');
     canvas.width = canvas.height = 120;
@@ -46,10 +65,16 @@ export class Pack {
     b.className = 'slot';
     b.dataset.slot = index;
     b.append(canvas, document.createElement('b'));
-    if (index < HOT) { const n = document.createElement('i'); n.textContent = index + 1; b.append(n); }
+    if (index <= HOT) { const n = document.createElement('i'); n.textContent = index + 1; b.append(n); }
     b.addEventListener('pointerdown', e => { if (e.button === 0) this.lift(e, this.slots[index], index); });
-    b.addEventListener('click', e => { if (this.justDragged) return; if (index < HOT) this.select(this.selected === index ? null : index); else if (this.slots[index]) this.toHotbar(this.slots[index], index); });
-    b.addEventListener('contextmenu', e => { e.preventDefault(); if (this.slots[index]) { this.set(index, null); sound('close'); } });
+    b.addEventListener('click', e => { if (this.justDragged) return;
+      if (this.hot === 10) {
+        if (!this.slots[index]) return;
+        if (this.open) this.close();
+        this.tour.ui.mobile.toggleFan(false);
+      }
+      if (index < this.hot) this.select(this.selected === index ? null : index); else if (this.slots[index]) this.toHotbar(this.slots[index], index); });
+    b.addEventListener('contextmenu', e => { e.preventDefault(); if (this.hot === 10) return; if (this.slots[index]) { this.set(index, null); sound('close'); } });
     b.addEventListener('pointerenter', e => { this.over = this.slots[index]; if (this.slots[index]) this.look(this.slots[index], e); });
     b.addEventListener('pointerleave', () => { this.over = null; clearTimeout(this.later); });
     b.addEventListener('focus', () => { this.over = this.slots[index]; if (this.slots[index]) this.tell(this.slots[index]); });
@@ -60,7 +85,7 @@ export class Pack {
   // While the hand is full, the guide at the bottom makes room for it.
   showBar() {
     const busy = !!this.hand || !!this.carried?.started || !!this.tour.mover?.hold?.started;
-    this.bar.hidden = !(busy || this.open || this.slots.slice(0, HOT).some(Boolean));
+    this.bar.hidden = !(busy || this.open || this.slots.slice(0, this.hot).some(Boolean));
     this.bar.parentElement.classList.toggle('busy', busy);
   }
 
@@ -75,15 +100,36 @@ export class Pack {
       view.classList.toggle('full', !!v);
       if (v) this.thumbs.show(canvas, v); else { canvas.dataset.key = ''; canvas.getContext('2d').clearRect(0, 0, 120, 120); }
       view.children[1].textContent = v?.count > 1 ? v.count : '';
-      view.setAttribute('aria-label', `${i < HOT ? `Slot ${i + 1}` : `Stored ${i - HOT + 1}`}: ${v ? `${kind.name}${v.count === null ? '' : `, ${v.count}`}` : 'empty'}`);
+      view.setAttribute('aria-label', `${i < this.hot ? `Slot ${i + 1}` : `Stored ${i - HOT + 1}`}: ${v ? `${kind.name}${v.count === null ? '' : `, ${v.count}`}` : 'empty'}`);
     }
-    for (const [i, view] of this.views.slice(0, HOT).entries()) view.setAttribute('aria-pressed', i === this.selected);
+    for (const [i, view] of this.views.slice(0, this.hot).entries()) view.setAttribute('aria-pressed', i === this.selected);
     this.box.querySelector('.store .num').textContent = `${this.slots.slice(HOT).filter(Boolean).length} of ${STORED}`;
     this.showBar();
   }
 
   // Puts a piece from the house in a slot: this one, an equal one, or the first free one. false when all are full.
+  // Reserve the whole group before removing any of it from the room.
+  reserve(family) {
+    const row = this.slots.slice(0,this.hot);
+    for (const item of family) {
+      const value = { kind:item.kind.id, style:item.style, more:item.more, count:1 };
+      let slot = row.findIndex(v => same(v,value) && v.count !== null);
+      if (slot < 0) slot = row.findIndex(v => !v);
+      if (slot < 0) return null;
+      row[slot] = { ...value, count:(row[slot]?.count ?? 0)+1 };
+    }
+    return row;
+  }
+
   store(value, index = null) {
+    if (this.hot === 10) {
+      const hot = this.slots.slice(0, this.hot);
+      let at = hot.findIndex(v => same(v, value) && v.count !== null);
+      if (at < 0) at = hot.findIndex(v => !v);
+      if (at < 0) return false;
+      this.set(at, { ...value, count: (hot[at]?.count ?? 0) + (value.count ?? 1) });
+      return true;
+    }
     const fits = i => !this.slots[i] || same(this.slots[i], value) && this.slots[i].count !== null;
     let at = index !== null && fits(index) ? index : this.slots.findIndex(s => same(s, value) && s.count !== null);
     if (at < 0) at = this.slots.findIndex((s, i) => !s && i >= HOT);
@@ -93,8 +139,10 @@ export class Pack {
     return true;
   }
   toHotbar(value, from = null, index = null) {
-    const at = index ?? (this.slots.slice(0, HOT).findIndex(s => !s) + 1 || (this.selected ?? 0) + 1) - 1, old = this.slots[at];
+    const at = index ?? (this.slots.slice(0, this.hot).findIndex(s => !s) + 1 || (this.selected ?? 0) + 1) - 1, old = this.slots[at];
     if (from === at) return;
+    if (this.hot === 10 && from === null && old?.count != null)
+      return this.tour.ui.message('Move the stored piece to an empty slot first.');
     this.set(at, { ...value });
     if (from !== null) this.set(from, old);
     sound('put');
@@ -163,7 +211,8 @@ export class Pack {
   // ---- Dragging between the slots and the house ----
 
   lift(e, value, from) {
-    if (!value || e.pointerType === 'touch') return; // Leave swipes available for scrolling the catalog.
+    if (!value) return;
+    if (e.pointerType === 'touch' && this.hot === 10) return this.touch.start(e, value, from);
     e.preventDefault();
     this.carried = { value: { ...value }, from, x: e.clientX, y: e.clientY, started: false };
   }
@@ -237,7 +286,7 @@ export class Pack {
 
   fill() {
     clearTimeout(this.later);
-    const words = this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), all = [...kinds.values()];
+    const words = this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), all = [...kinds.values()].filter(k => !k.localShape);
     for (const b of this.tabs) { const n = all.filter(k => k.group === b.dataset.group).length; b.replaceChildren(b.dataset.group, Object.assign(document.createElement('span'), { textContent: n })); b.hidden = !n; b.setAttribute('aria-pressed', !words.length && b.dataset.group === this.group); }
     const list = words.length ? all.filter(k => words.every(w => `${k.name} ${k.group} ${Object.keys(k.styles).join(' ')}`.toLowerCase().includes(w))) : all.filter(k => k.group === this.group);
     this.grid.replaceChildren(...list.map(kind => {
@@ -288,7 +337,7 @@ export class Pack {
     this.thumbs.show(canvas, value);
     info.querySelector('h3').textContent = kind.name;
     const shape = this.tour.shapeBox(value);
-    const help = this.tour.ui.mobile?.active ? 'Choose Place, then tap the floor.' : 'Drag it into the house or to a slot.';
+    const help = this.tour.ui.mobile?.active ? 'Drag to a slot or tap Place.' : 'Drag it into the house or to a slot.';
     info.querySelector('p').textContent = (shape ? sizeText(shape) + '. ' : '') + help;
     if (fresh) info.scrollTop = 0;
     if (!fresh && info.querySelector(`[data-style="${CSS.escape(value.style)}"][aria-pressed=true]`)) return;
@@ -309,7 +358,7 @@ export class Pack {
     if (e.key === 'Escape') { if (this.open) { this.close(); e.stopImmediatePropagation(); } else if (this.selected !== null) { this.select(null); e.stopImmediatePropagation(); } return; }
     if (typing) return;
     if (e.code === 'KeyI' && !e.repeat) { e.preventDefault(); return this.toggle(); }
-    const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
+    const digit = this.hot === 10 && e.code === 'Digit0' ? 10 : /^Digit([1-9])$/.exec(e.code)?.[1];
     if (!digit || e.repeat) return;
     // Over a piece in the inventory, a number puts it in that slot, as in Minecraft.
     if (!this.open && !this.slots[digit - 1]) return;

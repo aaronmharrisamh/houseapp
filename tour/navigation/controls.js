@@ -5,7 +5,8 @@
 //   Mouse wheel: the field of view. 0: back to the normal field of view.
 // The tools and the furniture come first: onPress can take the left button, and onClick decides what a click does.
 import * as THREE from 'three';
-import { EYE } from './walk.js';
+import { TouchTravel } from './gestures.js';
+import { EYE, RouteSearch } from './walk.js';
 import { toWorld } from '../shared/kit.js';
 
 const KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
@@ -33,6 +34,7 @@ export class Controls {
   dream = false;
   drift = [0, 0];
   vertical = 0;
+  travel = new TouchTravel();
   pad = [0, 0];          // horizontal and forward input, independent of held keys
 
   constructor(canvas, walker, camera, picker) {
@@ -44,6 +46,7 @@ export class Controls {
     this.eye = walker.z + EYE;
     this.floor = walker.z;
     this.path = null;
+    this.search = new RouteSearch();
     this.goal = null;           // the place of a click, until the person is there
     this.pointer = { x: 0, y: 0, inside: false };
     this.sensitivity = 1;
@@ -56,12 +59,13 @@ export class Controls {
       this.fast = e.shiftKey;
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, dialog')) return;
       if (e.code === 'KeyF' && !e.repeat) { this.lock(!this.mouseLocked); return; }
-      if (e.code === 'Digit0' && !e.repeat) { this.normalView(); return; }
+      if (e.code === 'Digit0' && !document.documentElement.hasAttribute('data-mobile') && !e.repeat) { this.normalView(); return; }
       if (e.code === 'Space' || e.code === 'KeyC') {
         if (this.locked || e.defaultPrevented || this.busy?.() || e.target.closest?.('button, select, [contenteditable]')) return;
         e.preventDefault();
         if (e.repeat) return;
         this.onUser?.();
+        if (this.pendingWalk) this.stopWalk();
         if (e.code === 'KeyC') this.keys.add(e.code);
         else this.jump();
         this.onInput?.();
@@ -118,6 +122,7 @@ export class Controls {
 
   press(e) {
     if (this.locked || this.button !== undefined && this.button !== null) return;
+    if (this.pendingWalk) { this.onUser?.(); this.stopWalk(); }
     this.canvas.focus({ preventScroll: true });
     this.track(e);
     if (e.button > 2) return;
@@ -237,7 +242,10 @@ export class Controls {
 
   // ---- Walks ----
 
-  stopWalk() { this.path = this.goal = null; }
+  stopWalk() {
+    this.search.cancel();
+    this.pendingWalk = this.path = this.goal = null;
+  }
 
   // The free place on the floor for a point of the screen, or for the thing at that point. null when there is none.
   placeBelow(e = this.pointer) {
@@ -250,11 +258,11 @@ export class Controls {
     return (room && this.walker.freeNear(x, y, level.z, 4, room)) ?? this.walker.freeNear(x, y, level.z, 4);
   }
   // Walks to the floor below the pointer, or to the floor in front of the thing there.
-  goBelow(e) {
+  async goBelow(e) {
     const place = this.placeBelow(e);
     if (!place) return false;
     this.onUser?.();
-    if (!this.walkTo(place)) return false;
+    if (!await this.walkTo(place) || !this.path) return false;
     this.goal = place;
     this.steer = this.path.length > 1;           // a straight walk keeps the view, and a walk around corners turns it
     return true;
@@ -262,6 +270,7 @@ export class Controls {
 
   // Puts the eye at its height at once.
   settle() {
+    this.travel.clear();
     this.drift = [0, 0];
     this.vertical = this.walker.lift = this.walker.duck = 0;
     this.floor = this.walker.z;
@@ -274,7 +283,7 @@ export class Controls {
   stance(dt) {
     const w = this.walker;
     this.floor += (w.z - this.floor) * Math.min(1, dt * 10);
-    const target = this.keys.has('KeyC') ? CROUCH : 0;
+    const target = this.touchDuck || this.keys.has('KeyC') ? CROUCH : 0;
     w.duck += (target - w.duck) * (1 - Math.exp(-dt * 14));
     if (Math.abs(target - w.duck) < 0.001) w.duck = target;
     if (this.vertical || w.lift) {
@@ -293,9 +302,27 @@ export class Controls {
   }
 
   // Without a pace, a long walk is faster than a short one.
-  walkTo(place, pace = null) {
-    const { x, y, z } = this.walker, path = this.walker.route([x, y, z], place);
+  async walkTo(place, pace = null) {
     this.stopWalk();
+    const start = performance.now();
+    const w = this.walker, { x, y, z, ghost, routeRevision } = w, from = [x,y,z];
+    let path, kind = 'direct', mainMs;
+    if (!w.touch(...place, ghost) && w.straight(from,place,ghost)) {
+      path = [from,place];
+      mainMs = performance.now() - start;
+    } else {
+      const checkMs = performance.now() - start;
+      this.speed = [0,0];
+      const request = this.pendingWalk = this.search.search(w,from,place);
+      const result = await request;
+      if (this.pendingWalk !== request) return null;
+      this.pendingWalk = null;
+      if (!result || this.locked || w.x !== x || w.y !== y || w.z !== z ||
+          ghost !== w.ghost || routeRevision !== w.routeRevision) return null;
+      ({path,kind,mainMs} = result);
+      mainMs += checkMs;
+    }
+    this.onRoute?.({ kind, mainMs, elapsedMs: performance.now() - start, found: !!path });
     if (path) {
       this.path = path.slice(1);
       const length = this.left();
@@ -389,6 +416,7 @@ export class Controls {
       // A route that cannot continue ends, so that the person does not push against a wall.
       if (this.path?.length) { this.slow = moved < 0.2 * seconds ? (this.slow ?? 0) + seconds : 0; if (this.slow > 1) this.stopWalk(); }
     }
+    this.travel.step(seconds, this);
     // The eye follows the steps smoothly.
     this.stance(seconds);
     this.look();

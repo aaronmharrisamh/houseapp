@@ -1,8 +1,10 @@
 // Undo and redo, and the store in the browser. A state is the items, the slots and the finishes of the rooms, as text.
+import { editable, showOriginal } from './installed.js';
+
 export class History {
   constructor(tour) { Object.assign(this, { tour, list: [], at: -1 }); }
 
-  state() { const { items, rooms, ui } = this.tour; return JSON.stringify({ layout: 1, items: items.specs(true), finishes: rooms.chosen, slots: ui.pack.slots }); }
+  state() { const { items, rooms, ui } = this.tour; return JSON.stringify({ layout: 1, removed: (this.tour.packageFurniture ?? []).filter(p => p.removed).map(p => p.name), items: items.specs(true), finishes: rooms.chosen, slots: ui.pack.slots }); }
   start() { this.list = [this.state()]; this.at = 0; }
 
   // After a change that a person made.
@@ -35,8 +37,16 @@ export class History {
 
   async show(state) {
     const { items, rooms, ui } = this.tour, { items: list, finishes, slots } = state;
+    ui.mobile?.pickup.clearGain?.();
+    ui.mobile?.pickup.receipt?.();
     ui.pack.select(null);
     ui.choose(null);
+    const removed = new Set(state.removed);
+    for (const piece of this.tour.packageFurniture ?? []) {
+      const hidden = removed.has(piece.name);
+      if (hidden && !piece.kind.styles) editable(this.tour,piece);
+      showOriginal(piece,!items.hidden,hidden);
+    }
     await items.apply(list);
     rooms.apply(finishes, this.tour.light.tracer.surfaces);
     if (slots) { ui.pack.slots = slots; ui.pack.draw(); }

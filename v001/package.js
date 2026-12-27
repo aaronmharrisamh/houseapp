@@ -1,4 +1,5 @@
 // One offline format for the browser and the authoring tools. A file contains no executable code.
+import {checkProperty} from './property.js';
 export const FORMAT = 'HarrisXR.House', VERSION = 'V001';
 const MiB = 1024 * 1024;
 export const MAX_FILE = 48 * MiB, MAX_DATA = 96 * MiB;
@@ -99,6 +100,7 @@ export function validateHouse(p) {
       }
     }
   }
+  if (p.property !== undefined) checkProperty(p.property, levels, rooms);
   if (m.walkOrder) check(list(m.walkOrder, 1000, 1) && m.walkOrder.every(k => rooms.has(k)), 'walking order');
   check(rooms.has(m.entry) && list(m.links, 2000) && m.links.every(pair => list(pair, 2, 2) && pair.every(k => rooms.has(k))), 'room connections');
   check(list(m.outside, 256) && list(m.extraFloors ?? [], 256) && list(m.stairs, 64), 'exterior or stairs');

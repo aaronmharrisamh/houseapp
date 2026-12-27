@@ -1,3 +1,4 @@
+import {cleanHouse,withoutMedia} from './clean.js';
 import {archive,renderCard} from './codec.js';
 import {lab} from './engine.js';
 import {metadata} from './metadata.js';
@@ -40,12 +41,13 @@ async function encode(view,value,options,engine){
 
 export async function planShare({house,pack},options={},engine=lab){
   if(!house){
+    pack=withoutMedia(pack);
     const records=await resolvePack(pack);
     const card=await encode({pack,records},pack,options,engine);
     if(!card)throw Error('This furniture pack is too large for a single PNG. Use the F001 JSON file.');
     return [card];
   }
-  const data=await materialize(house);
+  const data=await materialize(cleanHouse(house));
   const short=await compact(stripInstances(data));
   const full=await encode({house:data},short,options,engine);
   if(full)return [full];

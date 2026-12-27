@@ -1,4 +1,6 @@
 import {pixelLimit,nativeLimit} from './pixels.js';
+import {analyzeHouse} from '../v001/geometry.js';
+import {floorRows,lotDiagram,feetText,acresText} from './sheet.js';
 import {drawHouse} from './art-house.js';
 import {drawPack} from './art-pack.js';
 
@@ -39,7 +41,7 @@ function corner(c,x,y,theme){
   mark(0,28,theme.quiet);mark(4,20,theme.paper);mark(8,12,theme.accent);
 }
 
-function paper(c,t) {
+function paper(c,t,house) {
   const haze=c.createRadialGradient(239,172,15,254,208,295);
   haze.addColorStop(0,t.glow);haze.addColorStop(1,t.paper);
   c.fillStyle=haze;c.fillRect(0,0,512,512);
@@ -55,15 +57,18 @@ function paper(c,t) {
   for(const x of [32,480])for(const y of [87,275]){
     rule(c,x-5,y,x+5,y,t.quiet,1.5);rule(c,x,y-5,x,y+5,t.quiet,1.5);
   }
-  for(const x of [174,338])rule(c,x+.5,295,x+.5,392,t.rim);
+  if(!house)for(const x of [174,338])rule(c,x+.5,295,x+.5,392,t.rim);
 }
 
-function facts(c,t,house,records,meta,small){
+function facts(c,t,house,records,meta,small,report){
   const items=[];
   if(house){
-    if(number(meta.sqft))items.push([number(Math.round(meta.sqft)),'PLAN FT²']);
-    if(number(meta.officialSqft))items.push([number(Math.round(meta.officialSqft)),'LISTED FT²']);
-    if(number(meta.acres))items.push([number(meta.acres),'ACRES']);
+    if(number(meta.sqft))items.push([feetText(meta.sqft),'PLAN est.']);
+    if(number(meta.officialSqft)){
+      const key={aboveGrade:'ABOVE',living:'LIVING'}[report.total?.scope]??'LISTED';
+      items.push([feetText(meta.officialSqft),key+(report.total?.estimated?' est.':' FT²')]);
+    }
+    if(number(meta.acres))items.push([acresText(meta.acres),report.site?.estimated?'AC est.':'ACRES']);
     if(meta.year)items.push([meta.year,'BUILT']);
     if(items.length<3)items.push([house.model.levels.length,'LEVELS']);
     if(items.length<3)items.push([house.model.levels.reduce((s,l)=>s+l.rooms.length,0),'ROOMS']);
@@ -80,6 +85,50 @@ function facts(c,t,house,records,meta,small){
     }
     label(c,value,x,412,w-12,small?24:22,pill?t.accent:white,700);
     label(c,key,x,435,w-6,small?16:14,pill?t.accent:t.quiet,650);
+  });
+}
+
+function houseViews(c,t,house,report,small,render){
+  const diagram=lotDiagram(report.site,{x:397,y:151,w:87,h:94});
+  const titleSize=small?17:15;
+  for(const [i,v] of ['front','side'].entries()){
+    render(v,21,122+82*i,84,53);
+    label(c,v.toUpperCase(),63,185+82*i,90,titleSize,t.quiet,650);
+  }
+  render('hero',108,119,diagram?281:377,170);
+  if(diagram){
+    function shape(poly,fill,line,width){
+      c.beginPath();
+      c.moveTo(...poly[0]);
+      for(const p of poly.slice(1))c.lineTo(...p);
+      c.closePath();
+      c.fillStyle=fill;c.fill();c.lineWidth=width;c.strokeStyle=line;c.stroke();
+    }
+    label(c,diagram.estimated?'LOT est.':'LOT',440,135,100,titleSize,t.quiet,650);
+    shape(diagram.outline,'#07325a',t.quiet,1.6);
+    for(const poly of diagram.footprint)shape(poly,'#70eed5','#70eed5',.72);
+    if(diagram.bar){
+      c.fillStyle=t.rim;c.fillRect(397,248,87,5);
+      c.fillStyle=t.accent;c.fillRect(397,248,87*report.site.coverage/100,5);
+    }
+    label(c,diagram.coverage+' est.',440,267,104,titleSize,t.accent,700);
+  }
+  const rows=floorRows(report),w=488/rows.length;
+  rows.forEach((row,i)=>{
+    const x=12+(i+.5)*w;
+    if(i)rule(c,12+i*w,295,12+i*w,392,t.rim);
+    if(row.more){
+      label(c,'+'+row.more,x,332,w-12,28,white);
+      label(c,'LEVELS',x,366,w-8,17,t.quiet);
+      return;
+    }
+    const extra=row.portions.length;
+    const width=Math.min(w-14,158);
+    drawHouse(c,house,'plan',{x:x-width/2,y:298,w:width,h:52-extra*16},row.level,row.garage);
+    const num=(n,est)=>feetText(n)+(n&&est?' est.':'');
+    label(c,row.title+' FT²',x,358-16*extra,w-8,titleSize,t.quiet,650);
+    label(c,num(row.area,row.est),x,378-16*extra,w-8,small?21:20,row.garage?t.accent:white,710);
+    row.portions.forEach((p,j)=>label(c,p.key+' '+num(p.area,p.estimated),x,381-16*(extra-1-j),w-6,15,t.accent,650));
   });
 }
 
@@ -105,7 +154,7 @@ export function drawBlueprint(canvas,{house,pack,records=[],meta={},packet,bits,
   canvas.width=canvas.height=side;
   const c=canvas.getContext('2d'),t=house?ink.home:ink.pack,small=side===256;
   c.save();c.scale(side/512,side/512);
-  paper(c,t);
+  paper(c,t,house);
   let title=clean(meta.title||(house?(meta.hiddenAddress?'House blueprint':house.name):pack?.name));
   if(house&&meta.hiddenAddress&&[meta.address,house.name,house.model.name].some(v=>clean(v)&&title.includes(clean(v))))title='House blueprint';
   let subtitle=!meta.hiddenAddress&&house?clean(meta.address):'';
@@ -122,13 +171,17 @@ export function drawBlueprint(canvas,{house,pack,records=[],meta={},packet,bits,
     else drawPack(c,records,view,{x,y,w,h});
     c.restore();
   }
-  render('hero',26,120,460,168);
-  for(const [i,view] of ['plan','front','side'].entries()){
-    const x=92+164*i;
-    render(view,x-68,301,136,61);
-    label(c,['PLAN','FRONT','SIDE'][i],x,377,140,small?16:14,t.quiet,650);
+  const report=house?analyzeHouse(house):undefined;
+  if(house)houseViews(c,t,house,report,small,render);
+  else{
+    render('hero',26,120,460,168);
+    for(const [i,view] of ['plan','front','side'].entries()){
+      const x=92+164*i;
+      render(view,x-68,301,136,61);
+      label(c,['PLAN','FRONT','SIDE'][i],x,377,140,small?16:14,t.quiet,650);
+    }
   }
-  facts(c,t,house,records,meta,small);
+  facts(c,t,house,records,meta,small,report);
   const version=clean(meta.version||(house?house.schemaVersion:pack?.schemaVersion));
   const byline=[clean(meta.modified),clean(meta.author)].filter(Boolean).join('   /   ');
   const hasData=packet?.length && (asNative || bits);

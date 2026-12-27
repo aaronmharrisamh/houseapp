@@ -1,7 +1,8 @@
 // Both Studio entry points use the same editor, guide and viewer handoff.
 import { openEntry, remember, visitURL } from '../blueprint/catalogue.js';
 import { readPackage } from '../v001/package.js';
-import { init } from './app.js';
+import {pasteMenu,transferFile} from '../blueprint/clipboard.js';
+import { setupChat,copyFrom } from './chat.js';
 
 const homeURL = () => visitURL(new URL('../', import.meta.url));
 
@@ -72,7 +73,10 @@ async function openViewer(button) {
   }
 }
 
-export async function startEditor() {
+async function editor(source) {
+  document.body.classList.remove('ai-start');
+  document.documentElement.dataset.screen='studio';
+  const {init}=await import('./app.js');
   const key = new URL(location.href).searchParams.get('house');
   const [guide, initial] = await Promise.all([
     fetch(new URL('./guide.html', import.meta.url)), key ? openEntry(key) : null,
@@ -82,17 +86,92 @@ export async function startEditor() {
   document.querySelector('.studio-version').textContent = 'Version ' + version;
   const viewer = document.getElementById('open-viewer');
   viewer.onclick = () => openViewer(viewer);
-  await init(initial);
+  await init(source??initial);
   viewer.disabled = false;
   return window.HouseBuilder;
 }
 
-if (!document.body.hasAttribute('data-integrated')) {
-  startEditor().catch(error => {
-    document.documentElement.dataset.ready = 'failed';
-    document.getElementById('loading').textContent = 'Preview failed';
-    document.getElementById('problem').textContent = error.message;
-    document.getElementById('issue').showModal();
-    console.error(error);
+export async function startEditor() {
+  const params=new URLSearchParams(location.search);
+  const $=id=>document.getElementById(id);
+  if (['house','example','quality','editor'].some(key=>params.has(key))) return editor();
+  document.documentElement.dataset.screen='ai';
+  $('aiRelease').textContent='Version '+document.querySelector('meta[name="app-version"]').content;
+  setupChat((blob,name)=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  });
+  $('aiPrompt').onclick=()=>$('startAI').click();
+  const reveal=()=>{
+    $('aiPaste').setAttribute('aria-expanded','true');
+    $('aiInput').hidden=false;
+    $('aiScript').focus();
+  };
+  $('aiPaste').onclick=reveal;
+  $('startPaste').onclick=()=>{ $('chatBox').close(); reveal(); };
+  const abort=new AbortController(), listen=(type,fn)=>document.addEventListener(type,fn,{signal:abort.signal});
+  pasteMenu(file=>preview(file),text=>{$('aiStatus').textContent=text;},abort.signal);
+  let busy=false;
+  async function preview(file) {
+    if(busy || !file)return;
+    busy=true;
+    $('aiCopyFix').hidden=true;
+    $('aiCopyNotice').textContent='';
+    $('aiStatus').textContent='Checking the house…';
+    try {
+      const [{editorInput},{review},{diagnosticReport}]=await Promise.all([import('./imports.js'),import('./check.js'),import('./diagnostics.js')]);
+      const source=await editorInput(file,null,editor,text=>{$('aiStatus').textContent=text;});
+      if(source===undefined)return;
+      if(source?.update||source?.furniture)throw Error('Open the complete house first. Then paste this update in Script.');
+      const checked=review(source);
+      if(!checked.report.ok){
+        const error=Error(checked.report.errors[0].message);
+        error.diagnostic=diagnosticReport(source,checked).text;
+        throw error;
+      }
+      abort.abort();
+      await editor(source);
+      document.querySelector('[data-tab="draft"]').click();
+    } catch(error){
+      if(abort.signal.aborted){ failed(error); return; }
+      reveal();
+      const {diagnosis}=await import('./diagnostics.js');
+      const report=error.diagnostic??diagnosis({id:'script',message:error.message});
+      $('aiStatus').textContent=report+'\n'+error.message;
+      $('aiCopyFix').hidden=false;
+      $('aiCopyFix').onclick=()=>{
+        const field=document.createElement('textarea');
+        field.value=report;
+        field.setAttribute('aria-label','Report for AI');
+        $('aiStatus').replaceChildren(field);
+        return copyFrom(field,$('aiCopyNotice'));
+      };
+    } finally { busy=false; }
+  }
+  const script=()=>preview(new Blob([$('aiScript').value]));
+  $('aiChoose').onclick=()=>$('aiFile').click();
+  $('aiFile').onchange=e=>{preview(e.target.files[0]);e.target.value='';};
+  $('aiPreview').onclick=script;
+  listen('dragover',e=>e.preventDefault());
+  listen('drop',e=>{e.preventDefault(); preview(transferFile(e.dataTransfer));});
+  listen('paste',e=>{
+    const file=transferFile(e.clipboardData),text=e.clipboardData?.getData('text/plain')?.trim();
+    if(!file&&e.target===$('aiScript')&&e.target.value && e.target.selectionEnd-e.target.selectionStart!==e.target.value.length && !/^(?:\{|```|HARRISXR-)/.test(text))return;
+    if(!file && (!text || e.target!==$('aiScript') && !/^(?:\{|```|HARRISXR-)/.test(text)))return;
+    e.preventDefault();
+    $('chatBox').close();
+    if(file)return preview(file);
+    reveal();
+    $('aiScript').value=text;
+    script();
   });
 }
+function failed(error) {
+  document.documentElement.dataset.ready = 'failed';
+  document.getElementById('loading').textContent = 'Preview failed';
+  document.getElementById('problem').textContent = error.message;
+  document.getElementById('issue').showModal();
+  console.error(error);
+}
+if (!document.body.hasAttribute('data-integrated')) startEditor().catch(failed);

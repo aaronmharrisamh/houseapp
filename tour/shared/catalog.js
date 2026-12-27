@@ -100,6 +100,7 @@ const shapes = new Map();
 export function shapeOf(M, id, style, more = null) {
   const kind = kinds.get(id);
   if (!kind) throw new Error(`There is no furniture with the name ${id}.`);
+  if (kind.localShape) return kind.localShape;
   style = styleOf(kind, style);
   const key = `${id}|${style}${more ? JSON.stringify(more) : ''}`;
   if (shapes.has(key)) return shapes.get(key);

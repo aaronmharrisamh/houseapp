@@ -1,9 +1,16 @@
 {
   "name": "House Studio",
   "contract": 1,
+  "aiVersion": "V002",
+  "releaseDate": "2026-12-27",
   "first": "start.md",
   "procedure": "procedure.md",
-  "phases": ["Structure","Architecture","Finishing","Furnishing"],
+  "phases": [
+    "Structure",
+    "Architecture",
+    "Finishing",
+    "Furnishing"
+  ],
   "chat": "Return one House Studio snapshot or update at a time. No runtime is required for JSON.",
   "checkpoint": "build.phase 1 to 4, build.step starts at 1, build.complete true only at the end of phase 4",
   "update": "draft.schema.json#/$defs/update",
@@ -36,14 +43,27 @@
     "stacked": "examples/stacked.json"
   },
   "draft": "draft.schema.json",
+  "property": "draft.schema.json#/$defs/property",
+  "geometry": "HouseBuilder.geometry() returns floors, site, totals and warnings. Inspect estimates and floor scopes before export.",
   "detail": "detail.md",
   "console": "window.HouseBuilder",
+  "editor": "./index.html?editor=1",
+  "feedback": "Use HouseBuilder.report() or Builder.mjs report for dimensions, estimates, walks and STD-E fixes.",
   "blueprint": {
     "api": "window.HouseBlueprint",
+    "core": "PuttyPNG Mark 2 2.38.1",
+    "packet": "home.house.gz with V001 tour and optional studio.version 1 source",
     "instructions": "guide.md",
     "start": "Read HouseBlueprint.help, HouseBlueprint.example and HouseBlueprint.schema",
-    "artifacts": ["house.png", "home.house.gz", "furniture.png (only for a separate pack)"],
-    "sizes": [256, 512]
+    "artifacts": [
+      "house.png",
+      "home.house.gz",
+      "furniture.png (only for a separate pack)"
+    ],
+    "sizes": [
+      256,
+      512
+    ]
   },
   "tools": [
     "HousePNG.mjs",
@@ -55,13 +75,18 @@
   "commands": [
     "node HousePNG.mjs draft.json home.png",
     "node HousePNG.mjs home.png restored.json",
+    "node Builder.mjs report draft.json",
+    "node Builder.mjs match chair 2.5,2.5,3 floor",
     "node Builder.mjs catalog leather-sofa",
     "node Builder.mjs check draft.json --brief",
     "node Builder.mjs measure draft.json",
+    "node Builder.mjs geometry draft.json",
     "node Builder.mjs walk draft.json",
     "node Builder.mjs build draft.json home.house.gz",
     "node Builder.mjs verify home.house.gz --clean",
     "node Preview.mjs home.house.gz review.png --inspect"
   ],
-  "output": "House Studio PuttyPNG when possible. Otherwise return plain JSON for Script. Optional compiled viewer export in V001 gzip. Use fresh output paths. Never include source photos."
+  "output": "House Studio PuttyPNG when possible. Otherwise return plain JSON for Script. Optional compiled viewer export in V001 gzip. Use fresh output paths. Never include source photos.",
+  "softwareVersion": "0.7.1",
+  "workspace": "./AaronsHouseViewer-0.7.1-AI-V002-2026-12-27.zip"
 }

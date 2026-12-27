@@ -47,6 +47,11 @@ export function snapshot(data, furnished, name) {
     if (!name.trim() || name.trim().length > 120) throw new Error('Enter a name of 1 to 120 characters.');
     Object.assign(copy, { id: crypto.randomUUID(), name: name.trim(), revision: 1 });
   }
+  if(copy.studio?.version===1 && copy.studio.source){
+    const source={...copy.studio.source,id:copy.id,name:copy.name,revision:copy.revision};
+    copy.studio={...copy.studio,source};
+    if(name!==undefined)copy.model={...copy.model,name:copy.name};
+  }
   return copy;
 }
 

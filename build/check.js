@@ -1,5 +1,6 @@
 import { shell, defaults, feet } from '../layout/shell.js';
 import { inside } from '../v001/house.js';
+import {analyzeHouse} from '../v001/geometry.js';
 import { validateHouse, FORMAT } from '../v001/package.js';
 import { checkMaterials } from '../v001/components.js';
 import { applySurfaces } from './finish.js';
@@ -103,7 +104,8 @@ function inspectDraft(d,p,r) {
         if(overlaps(poly,other.poly)||overlaps(other.poly,poly)) fault(id,'The floor overlaps '+other.id+'. Use the same center line on both sides.');
       if (printed) for(let k=0;k<2;k++) {
         const actual=check[k*2+1]-check[k*2]-wallThickness;
-        const delta=(actual-feet(printed[k]))*12;
+        const target=feet(printed[k]),delta=(actual-target)*12;
+        (r.spans??=[]).push({id,axis:k?'depth':'width',target,actual:+actual.toFixed(3),delta:+delta.toFixed(1)});
         if(Math.abs(delta)>2+1e-6) fault(id,(k?'Depth':'Width')+' differs by '+delta.toFixed(1)+' inches. Set the center span to '+(feet(printed[k])+wallThickness).toFixed(3)+' ft or check the plan label.');
       }
     }
@@ -153,6 +155,7 @@ export function review(input) {
     }
     validateHouse(data);
     checkFinishKeys(data);
+    if(data.property)for(const message of analyzeHouse(data).warnings)report.warnings.push({id:'property',message});
     if(!ready) inspectDraft(input,data,report);
   } catch(e) {
     const id=e.message.split(':')[0];

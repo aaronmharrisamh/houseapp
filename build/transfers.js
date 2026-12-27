@@ -1,6 +1,6 @@
 import {library} from '../layout/items.js';
 import {modelIndex,transfer} from './sets.js';
-import {scriptPNG} from './putty.js';
+import {housePNG} from './house-card.js';
 import {editDraft} from './edit.js';
 
 const $=id=>document.getElementById(id);
@@ -28,7 +28,7 @@ export function place(source,choice,room,side,style) {
   return editDraft(source,[{add:'placements',value}]);
 }
 
-export function setupTransfers({task,download,load,status,snapshot}) {
+export function setupTransfers({task,download,load,status,snapshot,furnished}) {
   let models,visible,active;
   const selected=()=>visible[Number($('modelChoice').value)];
   function styles() {
@@ -77,7 +77,7 @@ export function setupTransfers({task,download,load,status,snapshot}) {
   });
 
   const hints={
-    complete:'One editable script with the house, all its sets and positions.',
+    complete:'One house with its tour, script when available, sets and positions. PuttyPNG omits reference images.',
     house:'Structure, surfaces and fixed fittings. Add furniture later.',
     furniture:'A separate arrangement for this house. Open its house script first.',
     sets:'Reusable models only. Open this set in another house and choose Sets to place the pieces.'
@@ -85,8 +85,9 @@ export function setupTransfers({task,download,load,status,snapshot}) {
   $('shareKind').onchange=()=>{ $('shareHint').textContent=hints[$('shareKind').value.split('/')[0]]; };
   $('shareScript').onclick=task(()=>{
     const source=snapshot(), sets=source.sets??[];
-    const kinds=[['complete','Complete house'],['house','House only']];
-    if (transfer(source).placements.length) kinds.push(['furniture','Furniture and positions']);
+    $('includeChecks').hidden=!!source.format;
+    const kinds=source.format?[['complete','Current tour']]:[['complete','Complete house'],['house','House only']];
+    if (!source.format && transfer(source).placements.length) kinds.push(['furniture','Furniture and positions']);
     if (sets.length) kinds.push(['sets','All custom sets'],...sets.map(s=>['sets/'+s.id,'Set · '+s.name]));
     options('shareKind',kinds);
     $('shareKind').onchange();
@@ -94,9 +95,9 @@ export function setupTransfers({task,download,load,status,snapshot}) {
   });
   async function save(png) {
     const [mode,id]=$('shareKind').value.split('/');
-    const source=snapshot(), value=transfer(source,mode,id);
+    const source=snapshot(), value=mode==='complete'?source:transfer(source,mode,id);
     $('shareBox').close();
-    const file=png?await scriptPNG(value):new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
+    const file=png?await housePNG(value,{report:$('sendChecks').checked,furnished:furnished()}):new Blob([JSON.stringify(value,null,2)],{type:'application/json'});
     const name=(id??(mode==='sets'?'collection':source.id??'home'))+'.'+mode+(png?'.png':'.json');
     download(file,name);
     status('Saved '+name);

@@ -159,14 +159,33 @@
   #corner #bp-quick { padding:6px 8px; }
   #corner #bp-quick svg { display:none; }
 }
-[data-mobile] #corner #bp-share, [data-mobile] #corner #bp-preview { height:40px; }
-[data-mobile] #corner #bp-share { width:40px; }
-[data-mobile] #corner .bp-tools { height:46px; }
-/* The mobile toolbar reserves the first row for the tour controls. */
-[data-mobile] #corner .bp-tools :is(#bp-quick,#bp-share,#bp-preview) { display:inline-flex; }
-[data-mobile] #corner .bp-tools { position:absolute; right:0; top:50px; white-space:nowrap; }
+#corner #bp-preview .bp-symbol { display:none; }
+[data-mobile] #corner .bp-tools {
+  position:relative; top:auto; white-space:nowrap; padding:0; gap:0; height:44px;
+  color:inherit; background:none; border:none; box-shadow:none;
+}
+[data-mobile] #corner .bp-tools :is(#bp-share,#bp-preview) {
+  display:inline-flex; color:inherit; background:none; width:44px; height:44px; padding:0;
+}
+[data-mobile] #corner #bp-preview > :not(.bp-symbol), [data-mobile] .bp-panel [data-options] { display:none; }
+[data-mobile] #corner #bp-preview .bp-symbol, [data-mobile] #corner #bp-share svg {
+  color:inherit; display:block; width:21px; height:21px; transform:none;
+}
+[data-mobile] #corner #bp-preview[aria-expanded=true] .bp-symbol { color:var(--accent); }
+[data-mobile] #corner #bp-roll { color:#eefaff; }
 [data-mobile] #corner .bp-note { white-space:normal; }
-/* Notifications start below the blueprint bar where it has a row of its own. */
+@media (max-width:385px) {
+  [data-mobile] #corner .bp-tools :is(#bp-preview,#bp-share) { width:36px; }
+}
 @media(min-width:841px) and (max-width:1210px) { #toasts { top:102px; } }
-html[data-mobile] #toasts { top:calc(var(--safe-top) + 96px); }
+#corner .bp-tools .bp-more { display:none; }
+[data-mobile] #corner .bp-tools .bp-more { display:flex; width:100%; margin-top:5px; min-height:42px; }
+[data-mobile] #bp-roll { max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 55px); }
+[data-mobile] #bp-roll img { width:min(100%, 100dvh - 210px); margin:auto; }
+[data-mobile] .bp-panel .bp-files { margin-top:10px; }
 html[data-scare=on] #corner .bp-tools { opacity:.08; transition:opacity .5s; }
+
+.bp-panel .bp-address { margin-top:12px; font-size:13px; }
+.bp-panel .bp-address label { cursor:pointer; }
+.bp-panel .bp-address p { margin-top:4px; font-size:12px; }
+.bp-panel .bp-address:has([data-address][hidden]) { display:none; }

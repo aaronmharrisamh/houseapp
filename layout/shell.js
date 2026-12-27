@@ -113,5 +113,6 @@ export function shell(draft) {
   }));
   const pkg={format:FORMAT,schemaVersion:VERSION,id:d.id??'new-house',name:model.name,revision:d.revision??1,
     model,tour,groups:[],views:[],assets:{},settings:{furnished:true}};
+  if (d.property !== undefined) pkg.property=structuredClone(d.property);
   return validateHouse(pkg);
 }

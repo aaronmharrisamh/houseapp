@@ -1,3 +1,4 @@
+import {clipboardFile,pasteMenu,transferFile} from './clipboard.js';
 import {readPackage,writePackage} from '../v001/package.js';
 import {resolvePack} from './pack.js';
 import {materialize} from './furniture.js';
@@ -27,7 +28,7 @@ async function stored(hash,pack){
   }catch{return undefined;}
 }
 
-export const isBlueprint=file=>file?.type==='image/png'||/\.(png|pack\.json)$/i.test(file?.name);
+export const isBlueprint=file=>file?.type==='image/png'||/\.(png|json|txt)$/i.test(file?.name);
 export async function attachStored(house){
   const f=house.furnishings;
   if(!f)return house;
@@ -43,7 +44,7 @@ export async function houseTransfer(file){
   return {data,file:compact||data!==raw?await writePackage(data):file};
 }
 
-export async function receive(files,{current,open,show,report}){
+export async function receive(files,{current,open,show,report,decode}){
   if(!files.length||files.length>2)throw Error('Choose one house and at most one furniture pack.');
   let house,pack;
   for(const file of files){
@@ -51,6 +52,12 @@ export async function receive(files,{current,open,show,report}){
     if(/\.pack\.json$/i.test(file.name)){
       if(file.size>8388608)throw Error('Use a pack file up to 8 MiB.');
       input={pack:JSON.parse(await file.text())};await resolvePack(input.pack);
+    }else if(decode && !/\.(?:gz|gzip)$/i.test(file.name)){
+      // Keep the original worker for native viewer cards and older compression modes.
+      if(file.type==='image/png'||/\.png$/i.test(file.name)){
+        try{input=await readBlueprint(file);}
+        catch{input=await decode(file,current);}
+      }else input=await decode(file,current);
     }else if(isBlueprint(file))input=await readBlueprint(file);
     else input={house:await readPackage(file,{resolveStock:expand})};
     if(input.house){
@@ -76,10 +83,22 @@ export async function receive(files,{current,open,show,report}){
   await open(await writePackage(ready),ready);
 }
 
-export function listen(target,callbacks,signal){
+export function listen(target,callbacks,signal,canvas){
+  // The welcome screen already has a keyboard-accessible paste menu.
+  if(canvas)pasteMenu(file=>receive([file],callbacks),callbacks.report,signal,canvas);
+  target.addEventListener('dragover',e=>{
+    if(e.dataTransfer?.types.includes('Files'))e.preventDefault();
+  },{signal});
   function handle(e){
-    if(e.target.closest?.('input,textarea,[contenteditable]'))return;
-    const files=Array.from((e.dataTransfer??e.clipboardData)?.files??[]);
+    const transfer=e.dataTransfer??e.clipboardData;
+    const files=Array.from(transfer?.files??[]);
+    if(!files.length&&transferFile(transfer))files.push(transferFile(transfer));
+    if(!files.length&&callbacks.decode&&!e.target.closest?.('input,textarea,[contenteditable]')){
+      const text=transfer?.getData('text/plain')?.trim();
+      if(/^(?:HARRISXR-SCRIPT:|```(?:json)?\s*\{|\{)/i.test(text)&&
+        /HARRISXR-SCRIPT:|"(?:levels|update|furniture|format)"\s*:/.test(text))
+        files.push(new File([text],'house.json',{type:'application/json'}));
+    }
     if(!files.some(isBlueprint))return;
     e.preventDefault();e.stopImmediatePropagation();
     document.getElementById('welcome')?.classList.remove('receiving');
@@ -89,9 +108,5 @@ export function listen(target,callbacks,signal){
 }
 
 export async function paste(callbacks){
-  if(!navigator.clipboard?.read)throw Error('Use Ctrl+V or drop the original PNG here.');
-  const items=await navigator.clipboard.read();
-  const item=items.find(i=>i.types.includes('image/png'));
-  if(!item)throw Error('Copy a blueprint PNG first.');
-  return receive([await item.getType('image/png')],callbacks);
+  return receive([await clipboardFile()],callbacks);
 }

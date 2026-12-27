@@ -1,6 +1,6 @@
 // Jump scares, theme, rendering quality and fullscreen controls.
 import { icon } from '../shared/icons.js';
-import { sound } from '../shared/sound.js';
+import { sound, soundOn, setSound } from '../shared/sound.js';
 import { onTheme, setTheme, themeShown } from '../shared/theme.js';
 
 const whole = matchMedia('(display-mode: fullscreen)');      // also true after F11
@@ -8,8 +8,9 @@ export const isFull = () => !!document.fullscreenElement || whole.matches;
 
 // Goes to the full screen, or leaves it. Returns false when only F11 can leave it.
 export async function setFull(on = !isFull()) {
+  if (on && !document.documentElement.requestFullscreen) return false;
   if (on) {
-    await document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { return false; }
     // Esc closes a menu or a panel first. Without this, it also leaves the full screen at once.
     navigator.keyboard?.lock?.(['Escape']).catch(() => {});
   } else if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -37,6 +38,26 @@ export class Corner {
     this.progress.setAttribute('aria-atomic', 'true');
     const count = document.createElement('strong');
     this.progress.append(icon('door'), 'Doors Checked ', count);
+    // The speaker and the search shortcut share the master audio setting.
+    this.audio = button(() => this.toggleSound());
+    this.audio.id = 'sound-toggle';
+    const quick = this.audio.cloneNode();
+    quick.id = 'search-sound';
+    quick.onclick = this.audio.onclick;
+    this.progress.append(quick);
+    this.toggleSound = () => {
+      setSound(!soundOn());
+      if (!soundOn()) tour.scare.score.stop();
+      syncAudio();
+      tour.ui.toasts.show(soundOn() ? 'Sound on' : 'Sound off', { key:'sound', sign:soundOn() ? 'speaker' : 'muted' });
+    };
+    const syncAudio = () => {
+      for (const button of [this.audio, quick]) {
+        name(button, soundOn() ? 'speaker' : 'muted', soundOn() ? 'Mute sound' : 'Unmute sound');
+        button.setAttribute('aria-pressed', !soundOn());
+      }
+    };
+    syncAudio();
     document.body.append(this.progress);
     this.syncScares = () => {
       const { on, exploration } = tour.scare;
@@ -67,7 +88,8 @@ export class Corner {
       b.setAttribute('aria-label', b.textContent + ' quality. ' + b.title);
     };
     this.syncQuality();
-    this.full = button(async () => { sound('tap'); if (!await setFull()) tour.ui.message('Press F11 to leave the full screen'); tour.canvas.focus({ preventScroll: true }); });
+    this.full = button(async () => { sound('tap'); if (!await setFull()) tour.ui.message(isFull() ? 'Use the browser to exit full screen' : 'Full screen is unavailable in this browser'); tour.canvas.focus({ preventScroll: true }); });
+    this.full.id = 'full-screen';
     document.body.append(this.box);
     onTheme(() => (themeShown() === 'dark' ? name(this.theme, 'sun', 'Light theme') : name(this.theme, 'moon', 'Dark theme')));
     const show = () => (isFull() ? name(this.full, 'small', 'Leave the full screen') : name(this.full, 'full', 'Full screen'));

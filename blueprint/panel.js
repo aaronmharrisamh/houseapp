@@ -6,7 +6,7 @@ import {demoHome,visitURL} from './catalogue.js';
 import {furnitureControls} from './actions.js';
 import {listen,paste,receive,isBlueprint} from './receive.js';
 
-const instructions='Copy the blueprint and send the original PNG file to your friend. Your friend can paste the PNG here or drag it onto this page.';
+const instructions='Drop or paste this PNG on any house screen. It contains no reference photos. Anyone can read the house data. Keep the original file.';
 const symbol='<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 8-6 10 5v10l-8 4-10-5zm0 0 10 5 8-6M13 14v8M11 3l2 11m-6 5v-5l3 1.5v5"/></g></svg>';
 function save(blob,name){
   const a=document.createElement('a');
@@ -35,16 +35,19 @@ export async function showShare(input,callbacks,controls=[],initial){
     <p>${instructions}</p>
     <div class="bp-row" data-sharing hidden><button data-link>Copy link</button><button data-send hidden>Send PNG</button></div>
     <p data-destination hidden></p>
+    <div class="bp-row bp-files"><button data-raw></button></div>
+    <div class="bp-address">
+        <label class="bp-wide" data-address><input type="checkbox" name="address" checked> Show address on the card</label>
+      <p data-privacy>The file contains the original house data, even if you hide the address on the card.</p>
+    </div>
     <details data-options><summary>Advanced</summary>
       <div class="bp-prefs">
         <label>Size<select name="side"><option value="">Auto</option><option>256</option><option>512</option></select></label>
         <label>Compression<select name="density"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
         <label class="bp-wide">Author<input name="author" maxlength="55" placeholder="Optional"></label>
         <label class="bp-wide"><input type="checkbox" name="reserve"> Keep 20% spare space when possible</label>
-        <label class="bp-wide" data-address><input type="checkbox" name="address" checked> Show address on the card</label>
       </div>
-      <p data-privacy>The file contains the original house data, even if you hide the address on the card.</p>
-      <div class="bp-row"><button data-raw></button><button data-native>Lab 36 PNG</button></div>
+      <div class="bp-row"><button data-native>Lab 36 PNG</button></div>
       <p>Use the original 16-bit Lab 36 file for compatible readers. Copying this version can damage its data.</p>
       <button data-pack>Share furniture only</button>
       <button data-example>Try the Laurel furniture pack</button>
@@ -126,7 +129,7 @@ export async function showShare(input,callbacks,controls=[],initial){
   q('[data-close]').onclick=()=>dialog.close();
   dialog.onclose=()=>{generation++;clear();dialog.remove();};
   dialog.onkeydown=e=>e.stopPropagation();
-  q('.bp-prefs').onchange=refresh;
+  q('.bp-prefs').onchange=q('.bp-address').onchange=refresh;
   q('[data-raw]').onclick=()=>save(result.file,input.house?'home.house.gz':'furniture.pack.json');
   q('[data-native]').onclick=async()=>{
     try{const png=await renderCard(result.cards[0],true);save(png,'blueprint-lab36.png');}
@@ -147,16 +150,20 @@ export async function showShare(input,callbacks,controls=[],initial){
   return dialog;
 }
 
-export function installShare(tour,entry,open){
+export function installShare(tour,entry,open,decode){
   const corner=document.getElementById('corner'),group=document.createElement('div');
   group.className='bp-tools';
-  group.innerHTML=`<button id="bp-preview" type="button" aria-expanded="false" aria-controls="bp-roll">
-      <span class="bp-peek"><img alt=""></span>Blueprint
+  group.innerHTML=`<button id="bp-preview" aria-label="Blueprint" type="button" aria-expanded="false" aria-controls="bp-roll">
+      <svg class="bp-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 18V5a2 2 0 0 1 4 0v13a2 2 0 1 0-4 0 2 2 0 0 0 2 2h16V5H7M11 9h6v7h-6v-3m3-4v3h3"/>
+      </svg>
+      <span class="bp-peek"><img alt=""></span><span class="bp-name">Blueprint</span>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/></svg>
     </button>
     <section id="bp-roll" aria-label="Blueprint preview" inert>
       <img alt="Current house blueprint"><p role="status"></p>
       <button id="bp-quick" type="button">Copy this blueprint!</button>
+      <button type="button" class="bp-more">Share or download</button>
     </section>
     <button id="bp-share" type="button" title="Share options" aria-label="Share options" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5.5A1.5 1.5 0 0 0 4 10.5v10A1.5 1.5 0 0 0 5.5 22h13a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 18.5 9H16M12 15V2m-4 4 4-4 4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/></svg>
@@ -172,7 +179,7 @@ export function installShare(tour,entry,open){
     if(!stay)timer=setTimeout(()=>{note.hidden=true;},4000);
   };
   const controls=furnitureControls(tour.packageFurniture);
-  const callbacks={key:entry.key,current:entry.data,open,report,show:pack=>showShare({pack},callbacks)};
+  const callbacks={decode,key:entry.key,current:entry.data,open,report,show:pack=>showShare({pack},callbacks)};
   share.onclick=async()=>{
     preview.close();
     share.disabled=true;
@@ -184,6 +191,7 @@ export function installShare(tour,entry,open){
     }catch(e){report(e.message,true);}
     finally{share.disabled=false;}
   };
+  group.querySelector('.bp-more').onclick=()=>share.click();
   quick.onclick=async()=>{
     quick.disabled=true;
     try{
@@ -195,7 +203,16 @@ export function installShare(tour,entry,open){
     }catch{await share.onclick();}
     finally{quick.disabled=false;}
   };
-  listen(window,callbacks);
+  tour.pasteBlueprint = async () => {
+    const done = tour.ui.toasts.pending('Reading blueprint…');
+    try { await paste(callbacks); }
+    catch (e) {
+      tour.ui.message(e.name === 'NotAllowedError' || !navigator.clipboard?.read
+        ? 'Clipboard unavailable. Open the PNG from Houses.' : e.message, true);
+    } finally { done(); }
+  };
+  tour.pasteHouse = tour.pasteBlueprint;
+  listen(window,callbacks,undefined,tour.canvas);
   if(entry.data?.furnishings&&!entry.data.furnishings.pack)report('Furniture pack missing. Drop its PNG here to replace the stand-ins.',false,true);
   return file=>isBlueprint(file)?receive([file],callbacks):open(file);
 }

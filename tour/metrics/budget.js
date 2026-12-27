@@ -12,7 +12,7 @@ export class FrameBudget {
   intervals = [];
   samples = [];
 
-  reset(pixels, mode = 'auto') {
+  reset(pixels, mode = 'auto', allowSimple = true) {
     this.gap();
     this.mode = mode;
     this.targetMs = 1000 / (mode === 'sd' ? 60 : 30);
@@ -24,10 +24,11 @@ export class FrameBudget {
       // resolution changes about 1/8 apart, ending at 640 x 360 at 16:9.
       const floor = Math.min(1, Math.sqrt((640 * 360) / pixels));
       const count = Math.round((1 - floor) * 8);
-      this.sceneStart = 1;
       this.steps = [{ sceneScale: 1, shadowScale: 0 }];
+      if (allowSimple) this.steps.push({sceneScale:1, shadowScale:0, simple:true});
+      this.sceneStart = this.steps.length;
       for (let i = 1; i <= count; i++) {
-        this.steps.push({ sceneScale: 1 - (1 - floor) * (i / count), shadowScale: 0 });
+        this.steps.push({ sceneScale: 1 - (1 - floor) * (i / count), shadowScale: 0, simple:allowSimple });
       }
       return;
     }
@@ -78,35 +79,47 @@ export class FrameBudget {
     // use the displayed cadence instead. One hitch cannot move the median.
     const gpu = this.samples.length >= 3;
     const cost = median(gpu ? this.samples : this.intervals);
+    // Leave headroom for camera turns. A single delayed frame, or a CPU
+    // stall with short GPU passes, is not a reason to shrink the scene.
+    const missed = this.intervals.filter(ms => ms > this.targetMs * 1.15).length;
+    const behind = missed >= Math.max(2, this.intervals.length * .03);
+    const slowPasses = this.samples.filter(ms => ms > this.targetMs * 1.05).length;
     this.elapsed = this.intervals.length = this.samples.length = 0;
     const ratio = cost / this.targetMs;
-    const threshold = sd ? (gpu ? 1 : 1.06) : (gpu ? 1.05 : 1.12);
+    const threshold = sd ? (gpu ? behind ? .72 : 1 : 1.06) : (gpu ? 1.05 : 1.12);
+    const reduce = ratio > threshold || (gpu && behind && slowPasses >= 2);
     // At 60 Hz a capped frame interval can't show GPU headroom. Try one
     // step up after a stable run. If it misses, wait longer before retrying.
     let limit = this.current.shadowScale ? .65 : .52;
     if (sd && !gpu) limit = 1.02;
-    if (sd && gpu && this.index > 0) {
-      // Estimate the next step's GPU cost by pixel area, reserving 10% for variance.
-      limit = .9 * (this.current.sceneScale / this.steps[this.index - 1].sceneScale) ** 2;
+    if (gpu && this.index > 0) {
+      // Reserve 20% when restoring more pixels or full finishes.
+      const previous = this.steps[this.index - 1];
+      const materialCost = this.current.simple && !previous.simple ? .6 : 1;
+      if (sd || previous.sceneScale > this.current.sceneScale) {
+        limit = .8 * materialCost * (this.current.sceneScale / previous.sceneScale) ** 2;
+      }
     }
     if (this.probing) {
-      this.recoveryWindows = ratio > threshold ? Math.min(32, this.recoveryWindows * 2) : 4;
+      this.recoveryWindows = reduce ? Math.min(32, this.recoveryWindows * 2) : 4;
       this.probing = false;
     }
-    this.headroom = ratio < limit ? this.headroom + 1 : 0;
+    // Repeated late frames indicate that the next size would overload
+    // this view even if some sampled passes were cheap.
+    this.headroom = ratio < limit && !(gpu && behind) ? this.headroom + 1 : 0;
     let next = this.index;
-    if (ratio > threshold) {
+    if (reduce) {
       // A very slow device can skip one intermediate step. Automatic HD
       // still measures half-size shadows before reducing scene resolution.
       const lastScene = this.steps.length - (sd ? 1 : 2);
       next = Math.min(this.index + 1, this.steps.length - 1);
       if (ratio > 1.8 && next !== this.sceneStart - 1 && next < lastScene) next++;
-    } else if (this.headroom >= (sd && !gpu ? this.recoveryWindows : 4) && this.index > 0) next--;
+    } else if (this.headroom >= (sd ? this.recoveryWindows : 4) && this.index > 0) next--;
     if (next === this.index) return false;
     this.decision = { source: gpu ? 'gpu' : 'interval', medianMs: cost, direction: next > this.index ? 'reduce' : 'restore' };
     this.index = next;
     this.gap();
-    this.probing = sd && !gpu && this.decision.direction === 'restore';
+    this.probing = sd && this.decision.direction === 'restore';
     this.last = now;
     return true;
   }

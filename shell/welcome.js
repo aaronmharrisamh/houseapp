@@ -1,4 +1,5 @@
-import { houseTransfer, isBlueprint, listen, receive as acceptBlueprint } from '../blueprint/receive.js';
+import { houseTransfer, isBlueprint, listen, paste, receive as acceptBlueprint } from '../blueprint/receive.js';
+import { pasteShortcut } from '../blueprint/clipboard.js';
 import { showShare } from '../blueprint/panel.js';
 import { catalogue, fromText, demoHome, remember } from '../blueprint/catalogue.js';
 import { blueprint } from '../tour/controls/blueprint.js';
@@ -28,11 +29,45 @@ function recentCard(card) {
   return button;
 }
 
+function pasteMenu(home, on, action) {
+  const menu = home.querySelector('.home-menu'), item = menu.querySelector('button');
+  item.querySelector('kbd').textContent = pasteShortcut;
+  let previous;
+  const hide = () => { menu.hidden = true; };
+  function dismiss() {
+    hide();
+    previous?.focus({ preventScroll: true });
+  }
+  on(document, 'contextmenu', e => {
+    if (e.defaultPrevented || (e.shiftKey && e.button === 2) || getSelection()?.toString()) return;
+    if (e.target !== document.body && !home.contains(e.target)) return;
+    if (e.target.closest('a, input, textarea, select, [contenteditable], dialog') || home.hasAttribute('aria-busy')) return;
+    e.preventDefault();
+    if (menu.contains(e.target)) return;
+    previous = e.target.closest('button, [tabindex]') ?? document.activeElement;
+    menu.hidden = false;
+    menu.style.left = Math.max(8, Math.min(e.clientX, innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(e.clientY, innerHeight - menu.offsetHeight - 8)) + 'px';
+    item.focus({ preventScroll: true });
+  });
+  on(item, 'click', () => { dismiss(); action(); });
+  on(menu, 'keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
+  });
+  on(menu, 'focusout', hide);
+  on(window, 'pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) hide(); });
+  on(window, 'blur', hide);
+  on(window, 'resize', hide);
+  on(home, 'scroll', hide, true);
+  on(window, 'paste', hide, true);
+  on(window, 'dragover', hide);
+}
+
 export async function welcome(home, open) {
   const find = selector => home.querySelector(selector);
   const file = find('#welcome-file'), drop = find('[data-home=file]'), message = find('#welcome-status');
   const listeners = new AbortController();
-  const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal });
+  const on = (target, event, handler, capture = false) => target.addEventListener(event, handler, { signal: listeners.signal, capture });
   let busy = false;
   find('.home-version').textContent = 'Version ' + globalThis.HOUSE_VERSION;
   find('.home-sky').innerHTML = blueprint();
@@ -40,21 +75,13 @@ export async function welcome(home, open) {
     listeners.abort();
     return open(selection);
   }
-  async function receive(input) {
-    if (busy) return;
+  async function check(action) {
+    if (busy || listeners.signal.aborted) return;
     busy = true;
     home.setAttribute('aria-busy', 'true');
     message.textContent = 'Checking house file…';
     try {
-      const source = typeof input === 'string' ? fromText(input) : input;
-      if (!source) throw Error('Choose a .house.gz file.');
-      const {data, file:portable} = await houseTransfer(source);
-      const { preflight } = await import('../tour/controls/library.js');
-      await preflight(data);
-      let key;
-      try { key = await remember(portable, data); }
-      catch { key = 'temporary-' + crypto.randomUUID(); }
-      await choose({ key, data, furnished: data.settings?.furnished !== false });
+      await action();
     } catch (error) {
       message.textContent = error.message || 'Cannot open this house. Choose another file.';
     } finally {
@@ -62,11 +89,25 @@ export async function welcome(home, open) {
       home.removeAttribute('aria-busy');
     }
   }
+  async function openHouse(input) {
+    const source = typeof input === 'string' ? fromText(input) : input;
+    if (!source) throw Error('Choose a .house.gz file.');
+    const {data, file:portable} = await houseTransfer(source);
+    const { preflight } = await import('../tour/controls/library.js');
+    await preflight(data);
+    let key;
+    try { key = await remember(portable, data); }
+    catch { key = 'temporary-' + crypto.randomUUID(); }
+    await choose({ key, data, furnished: data.settings?.furnished !== false });
+  }
+  const receive = input => check(() => openHouse(input));
   const callbacks = {
+    decode:async(...args)=>(await import('../build/imports.js')).viewerInput(...args),
     open:receive,
     show:pack=>showShare({pack},callbacks),
     report:text=>{ message.textContent=text; }
   };
+  pasteMenu(home, on, () => check(() => paste({ ...callbacks, open: openHouse })));
   listen(window,callbacks,listeners.signal);
   on(home, 'click', e => {
     if (busy) { e.preventDefault(); return; }

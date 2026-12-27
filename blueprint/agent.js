@@ -10,12 +10,16 @@ import {expand} from './stock.js';
 import {readPackage,validateHouse} from '../v001/package.js';
 import {walkHouse} from '../layout/routes.js';
 
-const help=`Open House Studio and read Build with AI. Follow the 3 parts and 60 checks.
+const help=`Open Let AI Build the Home. Follow the four phases in the AI instructions.
+Use the three optional inspection passes for a detailed review.
 Use house or listing evidence. Label estimates and leave private reference images out.
+Read the property section of the draft schema. Use HouseBuilder.geometry() in Studio.
+Check the floor estimates, basement, garage and lot coverage. Use local feet for the parcel.
+Put property in the draft or supply the complete property object to B.make. Leave disputed facts out.
 const H = window.HouseBuilder, B = window.HouseBlueprint
 const saved = await H.export(H.info().revision)
 const result = await B.make(saved.file)
-await B.read(result.cards[0].blob)
+if(result.cards.length)await B.read(result.cards[0].blob)
 B.download(result)
 Use B.stock("cabinet") for natural sizes. B.example and B.schema describe F001.
 Inspect await B.check(pack) for resolved hashes. Supply optional {pack, placements:[{id, item, at:[x,y,z], turn}], facts:{title, address, modified, author, year, officialSqft, acres}} to B.make.
@@ -32,6 +36,7 @@ async function stock(search=''){
 async function make(input,options={}){
   if(input?.format==='HarrisXR.Furniture')return makeShare({pack:input},options);
   let house=await materialize(input instanceof Blob?await readPackage(input,{resolveStock:expand}):validateHouse(input));
+  if(options.property!==undefined)house=validateHouse({...house,property:structuredClone(options.property)});
   if(options.facts){
     const info={...house.blueprint};
     for(const [name,value] of Object.entries(options.facts)){

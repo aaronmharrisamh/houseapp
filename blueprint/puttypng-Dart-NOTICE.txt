@@ -1,0 +1,7 @@
+The original C sources in sdk/ are unmodified public-domain portions of
+Igor Pavlov’s 7-Zip. PPMd variant I is based on Dmitry Shkarin’s work,
+with carryless range coding by Dmitry Subbotin. Each file retains its
+original public-domain declaration. Source revision d3296e39e1f1f92c7b41c0c3848e65640428d42d
+is available at https://github.com/ip7z/7zip/tree/d3296e39e1f1f92c7b41c0c3848e65640428d42d/C
+
+The Lab 11 WebAssembly bridge, small header shims and script in this folder were written for this experiment. The compiled module contains the codec and adapter. No document or probability table from the test data is included.

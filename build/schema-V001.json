@@ -6,6 +6,7 @@
   "type": "object",
   "required": ["format", "schemaVersion", "id", "name", "revision", "model", "tour", "views", "assets", "groups"],
   "properties": {
+    "property": {"$ref":"#/$defs/property"},
     "format": { "const": "HarrisXR.House" },
     "schemaVersion": { "const": "V001" },
     "id": { "$ref": "#/$defs/id" },
@@ -28,6 +29,40 @@
     }
   },
   "$defs": {
+    "property": {
+      "description":"Optional facts. Use local feet in the house axes. A level or room ID must exist in the house.",
+      "type":"object","additionalProperties":false,
+      "properties":{
+        "ground":{"$ref":"#/$defs/id"},
+        "basements":{"type":"array","uniqueItems":true,"maxItems":32,"items":{"$ref":"#/$defs/id"}},
+        "uses":{"type":"object","maxProperties":8192,"propertyNames":{"$ref":"#/$defs/id"},"additionalProperties":{"enum":["living","garage","seasonal","other","void"]}},
+        "areas":{"type":"array","maxItems":128,"items":{
+          "type":"object","required":["source","scope","sqft"],"additionalProperties":false,
+          "properties":{
+            "scope":{"enum":["aboveGrade","living","floor","finished","unfinished","garage"]},
+            "level":{"$ref":"#/$defs/id"},
+            "sqft":{"type":"number","exclusiveMinimum":0,"maximum":1000000000},
+            "source":{"$ref":"#/$defs/factSource"},"date":{"$ref":"#/$defs/factDate"},"estimated":{"type":"boolean"}
+          },
+          "if":{"properties":{"scope":{"enum":["floor","finished","unfinished"]}}},
+          "then":{"required":["level"]}
+        }},
+        "parcel":{
+          "type":"object","required":["source"],"additionalProperties":false,
+          "anyOf":[{"required":["acres"]},{"required":["boundary"]},{"required":["dimensions"]}],
+          "dependentRequired":{"placed":["boundary"]},
+          "properties":{
+            "source":{"$ref":"#/$defs/factSource"},"date":{"$ref":"#/$defs/factDate"},"estimated":{"type":"boolean"},
+            "acres":{"type":"number","exclusiveMinimum":0,"maximum":1000000},
+            "dimensions":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","exclusiveMinimum":0,"maximum":100000}},
+            "boundary":{"description":"Simple polygon in feet. Omit a repeated end point.","type":"array","minItems":3,"maxItems":256,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","minimum":-100000,"maximum":100000}}},
+            "placed":{"description":"True only if the boundary and house share a known origin and orientation.","type":"boolean"}
+          }
+        }
+      }
+    },
+    "factSource":{"enum":["listing","survey","owner","plan","model","estimate"]},
+    "factDate":{"type":"string","format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$" },
     "label": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "\\S" },
     "assetKey": { "type": "string", "pattern": "^(photos|art)/[A-Za-z0-9_-]{1,80}\\.jpg$" },

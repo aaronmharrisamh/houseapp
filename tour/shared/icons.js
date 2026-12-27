@@ -5,6 +5,12 @@ const p = (d, more = '') => `<path d="${d}"${more}/>`, c = (x, y, r, more = '') 
 const FILL = ' class="fill"', SOFT = ' class="soft"';
 
 const SHAPES = {
+  floorGrid: p('M3 3h18v18H3ZM3 9h18M3 15h18M9 3v18m6-18v18'),
+  roomSize: p('M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10'),
+  toBar: p('M3 7h4l3 2v3l-3 1H3zM10 10h2V6a4 4 0 0 1 8 0v6l-3 3h-3l3-4V6a1 1 0 0 0-2 0v5M2 3l2 1m3-2v1.5') +
+    r(2,17,20,5,1.5) + p('M9 17v5m6-5v5'),
+  turnPiece: p('M4 10a8 8 0 1 1 .8 6 M4 4v6h6'),
+  stepArrow: p('M12 20V4m-7 7 7-7 7 7'),
   // Small signs
   down: p('M6.5 9.5l5.5 5.5 5.5-5.5'), right: p('M9.5 6.5l5.5 5.5-5.5 5.5'), left: p('M14.5 6.5L9 12l5.5 5.5'), check: p('M5.5 12.8l4.2 4.2L18.5 7.6'), close: p('M7 7l10 10M17 7L7 17'), more: c(6, 12, 1.4, FILL) + c(12, 12, 1.4, FILL) + c(18, 12, 1.4, FILL),
   search: c(10.8, 10.8, 6.1) + p('M15.4 15.4l4.6 4.6'), house: p('M3.8 11.4L12 4.4l8.2 7M6 9.8v9.4a.8.8 0 0 0 .8.8h10.4a.8.8 0 0 0 .8-.8V9.8M10 20v-5.4a.6.6 0 0 1 .6-.6h2.8a.6.6 0 0 1 .6.6V20'),
@@ -13,7 +19,13 @@ const SHAPES = {
   folder: p('M2.5 6a2 2 0 0 1 2-2H10l2 2h7.5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2ZM3 10h18'),
   tools: r(3, 3, 7, 7, 2) + r(14, 3, 7, 7, 2) + r(3, 14, 7, 7, 2) + r(14, 14, 7, 7, 2),
   plan: p('M3 3h18v18H3ZM11 3v6m0 4v8M3 12h4m8-2h6'),
-  jump: p('M5 20h14M12 16V4M6 10l6-6 6 6'),
+  speaker: p('M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14'),
+  muted: p('M3 9h4l5-4v14l-5-4H3ZM16 9l6 6M22 9l-6 6'),
+  portrait: r(6,2,12,20,3) + p('M11 19h2'),
+  landscape: r(2,6,20,12,3) + p('M19 11v2'),
+  crouch: c(15.2,6,2.15,FILL) + p('M12.6 9.4 8 13.5l6 1.1-2.5 5h4m-3-10.2 3 2.8h4.2M8 13.5l-2.5 5.8h3M4 3.5h6'),
+  expandTools: p('M6 17V6h11M6 6l12 12'),
+  jump: c(11,4.3,2.1,FILL) + p('M4.6 5.2 8 8.8l4-.9 3.4-.9L19 2.5M12 8l-1 5.3 4.8-2.1 3.5 4.2M11 13.3 7.5 18 3 16.5M7.5 21.5h8.8'),
   door: p('M3 21h18M5 21V3h14v18M14 12h1'),
   display: r(2.5, 4, 19, 13, 2) + p('M12 17v3M8 20h8'),
   ghost: p('M4 20V10a8 8 0 0 1 16 0v10l-4-3-4 3-4-3-4 3Z') + c(9, 10, 1.25, FILL) + c(15, 10, 1.25, FILL),

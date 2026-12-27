@@ -33,11 +33,13 @@ export class ContextMenu {
     if (ui.photo || ui.measuring) return;
     if (ui.pack.hand) { ui.pack.select(null); ui.pack.letGo(); return; }
     const hit = controls.pick();
-    if (!hit) return;
+    if (!hit&&!this.tour.pasteHouse) return;
     const { x, y } = controls.mouseLocked ? { x: innerWidth / 2, y: innerHeight / 2 } : controls.pointer;
     controls.lock(false);
     this.hit = hit;
-    if (hit.item) this.forItem(hit.item); else if (hit.door) this.forDoor(hit.door); else this.forSurface(hit);
+    if (!hit) this.box.replaceChildren(make('div',{className:'commands'}));
+    else if (hit.item) this.forItem(hit.item); else if (hit.door) this.forDoor(hit.door); else this.forSurface(hit);
+    if(this.tour.pasteHouse)this.box.querySelector('.commands')?.append(this.line('Paste house','paste','Ctrl V',this.tour.pasteHouse));
     this.openAt(x, y);
   }
   openAt(x, y) {

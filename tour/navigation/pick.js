@@ -6,7 +6,7 @@ import { FOOT } from '../shared/kit.js';
 const FAR = 1e9;
 
 // The nearest triangle of a tree. o and d are arrays.
-function walk({ nodes, tris }, o, d, far) {
+export function walk({ nodes, tris }, o, d, far) {
   const ints = walk.ints.get(nodes) ?? (walk.ints.set(nodes, new Uint32Array(nodes.buffer, nodes.byteOffset, nodes.length)), walk.ints.get(nodes)), inv = d.map(v => 1 / (Math.abs(v) < 1e-12 ? 1e-12 : v)), stack = [0];
   let best = far, hit = -1;
   const enter = n => {

@@ -1,3 +1,5 @@
+import {readBlueprint} from '../blueprint/codec.js';
+import {diagnosticReport,matches} from './diagnostics.js';
 import {lookup} from './inspect.js';
 import {check,finishes} from './check.js';
 import library from './library.json' with {type:'json'};
@@ -6,6 +8,7 @@ import {editDraft} from './edit.js';
 import {resolveScript} from './script.js';
 import {renderView} from './views.js';
 import {measure} from './measure.js';
+import {geometryReport} from '../v001/geometry.js';
 import {walkHouse} from '../layout/routes.js';
 import {pack,openSource} from './share.js';
 import {localImage} from './reference.js';
@@ -13,7 +16,8 @@ import {tracePlan} from './trace.js';
 import {fitPhoto} from './fit.js';
 
 export const actions={
-  inspection:'inspection()', info:'info()', catalog:'catalog(query?)', read:'read()', check:'check(input?)',
+  geometry:'geometry()',
+  report:'report(input?)', match:'match(options)', inspection:'inspection()', info:'info()', catalog:'catalog(query?)', read:'read()', check:'check(input?)',
   load:'await load(draftOrBlob, expectedRevision?)',
   edit:'await edit(expectedRevision, edits)', measure:'measure(id?, otherId?)', walk:'walk()',
   camera:'camera([x,y,eyeZ,yaw,pitch,fov]?)',
@@ -40,6 +44,10 @@ export function makeAgent({state,load,download,stage,setQuality,waitForQuality})
     return {revision,...stage.fidelity(),...renderView(stage,options)};
   }
   const api={
+    geometry(){
+      const {revision,data}=current();
+      return {revision,...geometryReport(data)};
+    },
     info(){
       const {revision,data,busy,dirty,refining}=state();
       const view=stage.fidelity();
@@ -48,6 +56,8 @@ export function makeAgent({state,load,download,stage,setQuality,waitForQuality})
         renderer:stage.renderer.backend.isWebGPUBackend?'WebGPU':'WebGL'};
     },
     catalog:query=>structuredClone(lookup({items:describeItems(),finishes,library},query)),
+    report(input){return diagnosticReport(input===undefined?current().source:resolveScript(input,state().source));},
+    match:matches,
     inspection(){
       const {revision,data,furniture}=current();
       const levels=data.model.levels.map(l=>({id:l.id,z:l.z,rooms:l.rooms.map(r=>r.id)}));
@@ -68,7 +78,7 @@ export function makeAgent({state,load,download,stage,setQuality,waitForQuality})
     },
     async load(input,expected){
       const {revision}=current(expected);
-      const next=input instanceof Blob ? await openSource(input) : input;
+      const next=input instanceof Blob ? await openSource(input,true,readBlueprint) : input;
       current(revision);
       return structuredClone(await load(next));
     },
@@ -127,8 +137,8 @@ export function makeAgent({state,load,download,stage,setQuality,waitForQuality})
       return {revision,width,height,meanAbsoluteRGB:diff/(width*height*3),image:canvas.toDataURL()};
     },
     async export(expected,save=false){
-      const {data,furniture,revision}=guard(expected);
-      const result=await pack({...data,settings:{...data.settings,furnished:furniture}});
+      const {data,furniture,revision,source}=guard(expected);
+      const result=await pack({...data,settings:{...data.settings,furnished:furniture}},source);
       guard(revision);
       if(save)download(result.file,result.name);
       return {...result,revision,houseRevision:result.revision};

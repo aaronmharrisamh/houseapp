@@ -43,7 +43,7 @@ export class Scare {
   }
 
   roll(random = Math.random) {
-    this.exploration = new DoorDiscovery(this.tour.doors.list, random);
+    this.exploration = new DoorDiscovery(this.tour.doors.list, random, this.tour.house);
     this.announced = false;
     if (this.tour.ui) this.progress();
   }

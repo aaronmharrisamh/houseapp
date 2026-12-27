@@ -2,6 +2,7 @@ import { validId } from '../layout/shell.js';
 import { FORMAT } from '../v001/package.js';
 
 const metadata = new Set(['id','name','units','wall','start','entry','palette','surfaces','tour','stairs','outside','extraFloors','mirrors','sunCenter','shadowRadius','sets','placements']);
+metadata.add('property');
 const object = v => v !== null && typeof v === 'object' && [Object.prototype,null].includes(Object.getPrototypeOf(v));
 const requireEdit = (ok, message) => { if (!ok) throw Error(message); };
 
@@ -46,6 +47,16 @@ function available(draft,kind,id) {
 
 function rename(draft,kind,old,id) {
   available(draft,kind,id);
+  const facts=draft.property;
+  if (facts && kind==='levels') {
+    if (facts.ground===old) facts.ground=id;
+    if (facts.basements) facts.basements=facts.basements.map(v=>v===old?id:v);
+    for (const a of facts.areas??[]) if (a.level===old) a.level=id;
+  }
+  if (kind==='rooms' && facts?.uses && Object.hasOwn(facts.uses,old)) {
+    facts.uses[id]=facts.uses[old];
+    delete facts.uses[old];
+  }
   const items=[...draft.items??[],...draft.placements??[]];
   if (kind==='items' || kind==='placements') {
     for (const item of items) if (item.attach===old) item.attach=id;

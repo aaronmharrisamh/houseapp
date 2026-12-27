@@ -31,7 +31,9 @@ function capture(data,item,name){
 export async function currentHouse(tour,entry){
   const data=structuredClone(entry.data);
   data.settings={...data.settings,furnished:tour.furnished()};
-  // Installed groups already live in the package. Add custom placements once.
+  // A moved original now has a live replacement or a slot in the hotbar.
+  const removed = new Set(tour.packageFurniture?.filter(p=>p.removed).map(p=>p.name));
+  if(removed.size)data.groups=data.groups.filter(g=>!removed.has(g.name));
   if(tour.items?.list.some(i=>!i.preview)){
     const used=new Set(data.groups.map(g=>g.name));
     let next=0;
@@ -40,6 +42,13 @@ export async function currentHouse(tour,entry){
     for(const [i,spec] of specs.entries()){
       while(used.has('live-'+next))next++;
       const id='live-'+next++,stock=catalog.find(r=>r.id===spec.kind);
+      if(items[i].kind?.packageGroup){
+        const group=items[i].kind.packageGroup(items[i]);
+        if(used.has(group.name))group.name=id;
+        used.add(group.name);
+        data.groups.push(group);
+        continue;
+      }
       if(!stock){capture(data,items[i],id);continue;}
       const style=stock.styles.includes(spec.style)?spec.style:stock.styles[0];
       addItems(data,[{id,kind:'library',model:spec.kind,style,at:spec.at,turn:spec.turn}]);
@@ -58,5 +67,7 @@ export async function currentHouse(tour,entry){
       if(value)r[key]=tour.rooms.exportFinish(value,data.model.palette??={});
     }
   }
+  if(data.studio && (removed.size || data.groups.length!==entry.data.groups.length ||
+    JSON.stringify(data.model)!==JSON.stringify(entry.data.model)))delete data.studio;
   return validateHouse(data);
 }
