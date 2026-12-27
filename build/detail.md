@@ -121,7 +121,7 @@ Use `node Builder.mjs glb model.glb walnut` to get a custom item. Give it a uniq
 
 Open a short draft and drop a local `.glb` file on the builder. Use a static GLB 2.0 scene with one embedded binary buffer, uncompressed triangles and no external resources, extensions, skins or animation. The limits are 16 MiB per file, 2 MiB of JSON, 512 nodes, 64 levels of nodes, 512 parts and 100,000 triangles.
 
-The importer applies node transforms and converts meters to feet with z up. It places the model origin at the walker's feet. Move the new item to the intended location. Replace `walnut` in each mesh part with the desired finish. Source textures and materials do not transfer. Add blocks for solid obstacles. Check the view from two angles and run both walks before export.
+The importer applies node transforms and converts meters to feet with z up. It places the model origin at the walker's feet. Move the new item to the intended location. Replace `walnut` in each mesh part with the desired finish. Source textures and materials do not transfer. Add blocks for solid obstacles. Check the view from two angles and run both walks before export. The importer rounds positions to 0.0001 ft and normals to three decimals. Simplify the model below 4,000 triangles before you import it. A denser mesh gives an STD-E13 warning.
 
 ## Place a library model
 

@@ -14,7 +14,7 @@ export function installPreview(group,tour,entry){
     for(const image of images) image.removeAttribute('src');
   }
   function prepare(){
-    const key=JSON.stringify([entry.data.revision,tour.items.version,tour.furnished(),tour.rooms.chosen]);
+    const key=JSON.stringify([entry.data.revision,tour.items.version,tour.furnished(),tour.rooms.chosen,entry.data.blueprint?.label]);
     if(cached?.key===key)return cached.task;
     const job={key};
     cached=job;

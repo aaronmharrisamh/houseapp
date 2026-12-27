@@ -186,6 +186,10 @@
 html[data-scare=on] #corner .bp-tools { opacity:.08; transition:opacity .5s; }
 
 .bp-panel .bp-address { margin-top:12px; font-size:13px; }
+.bp-label { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:14px; font-weight:600; }
+.bp-label[hidden] { display:none; }
+.bp-label input { flex:1; min-width:0; padding:7px 10px; font:inherit; color:#a4ffbb; background:#0b3a30; border:1px solid #4ed58b80; border-radius:8px; }
+.bp-label input::placeholder { color:#a4ffbb99; font-weight:400; }
 .bp-panel .bp-address label { cursor:pointer; }
 .bp-panel .bp-address p { margin-top:4px; font-size:12px; }
 .bp-panel .bp-address:has([data-address][hidden]) { display:none; }

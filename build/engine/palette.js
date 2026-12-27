@@ -4,27 +4,7 @@ import * as THREE from 'three';
 import { wait } from './assets.js';
 import { FINISHES } from './finishlist.js';
 import { loadScans, makeMaterials } from './finishes.js';
-
-// Supply a quiet landscape print for the picture frames of an unfurnished package.
-// Woven and illuminated surfaces have their own generated substitutes below.
-function print() {
-  const n = 256, pixels = new Uint8Array(n * n * 4);
-  for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) {
-    const x = col / n, y = row / n;
-    const rgb = y < 0.22 + 0.11 * Math.cos(x * 5) ? [68, 89, 81]
-      : y < 0.37 + 0.1 * Math.sin(x * 6 - 2) ? [131, 150, 141]
-      : y < 0.48 + 0.11 * Math.cos(x * 7 - 1) ? [204, 193, 168]
-      : (x - 0.67) ** 2 + (y - 0.7) ** 2 < 0.014 ? [195, 127, 87] : [239, 230, 208];
-    pixels.set([...rgb, 255], (row * n + col) * 4);
-  }
-  const t = new THREE.DataTexture(pixels, n, n);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.generateMipmaps = true;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.needsUpdate = true;
-  return t;
-}
+import { print } from '../../v001/textures.js';
 
 // A package owns its JPEGs. In particular two houses may supply entirely different
 // art/wave.jpg files. Keep these out of the shared cache for static AVIFs.

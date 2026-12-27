@@ -3,6 +3,7 @@
 import {makeNative,readNative} from '../blueprint/portable.js';
 import {hide,reveal,pixelLimit} from '../blueprint/pixels.js';
 import {readRGB,writeRGB} from '../blueprint/rgb.js';
+import {stamp,unstamp} from '../blueprint/archive.js';
 import {Envelope,PNG,Solid36} from './lab37.js';
 import {scriptSheet} from './script-sheet.js';
 import {lettering} from './lettering.js';
@@ -13,7 +14,7 @@ const utf8=new TextEncoder();
 // Solid36 accepts a palette and one palette index per pixel.
 function blueprint(script,side,used,capacity,compiled) {
   const palette=[[7,28,58],[16,55,91],[80,235,222],[246,252,255],[26,81,125],
-    [161,210,255],[27,111,208],[10,42,77],[43,86,125]];
+    [161,210,255],[27,111,208],[10,42,77],[43,86,125],[164,255,187]];
   const base=new Uint8Array(side*side);
   const rect=(x,y,w,h,color)=>{
     for(let j=Math.round(y);j<Math.round(y+h);j++)
@@ -103,7 +104,7 @@ export async function readPortable(file) {
 }
 
 export async function scriptPNG(script,compiled) {
-  const raw=utf8.encode(JSON.stringify(script));
+  const raw=utf8.encode(JSON.stringify(stamp(script)));
   if (raw.length>maxSource) throw Error('Use a JSON file for a script over 16 MiB.');
   const name=script.furniture?'furniture.json':script.update?'update.json':'house.json';
   const zipped=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
@@ -114,7 +115,7 @@ export async function scriptPNG(script,compiled) {
   return new Blob([await PNG.write(pixels,side)],{type:'image/png'});
 }
 
-export async function readScriptPNG(file) {
+export async function readScriptPNG(file,older=false) {
   if (file.size>maxSource) throw Error('Use a PuttyPNG file up to 16 MiB.');
   let meta;
   try {
@@ -139,5 +140,5 @@ export async function readScriptPNG(file) {
     if (offset!==raw.length) throw Error('Incomplete script.');
   }
   await Envelope.restore(meta,raw);
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
+  return unstamp(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)),older);
 }

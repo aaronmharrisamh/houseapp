@@ -1,9 +1,10 @@
-import {validateHouse,readPackage,FORMAT} from '../v001/package.js';
+import {validateHouse,FORMAT} from '../v001/package.js';
 import {compact,expand} from '../blueprint/stock.js';
 import {stripInstances,materialize} from '../blueprint/furniture.js';
 import {resolvePack} from '../blueprint/pack.js';
-import {archive,unarchive} from '../blueprint/archive.js';
-import {withoutMedia,cleanHouse} from '../blueprint/clean.js';
+import {archive,unarchive,stamp,unstamp,CardVersionError} from '../blueprint/archive.js';
+import {withoutMedia,cleanHouse,snapShapes} from '../blueprint/clean.js';
+import {packShapes,openShapes} from '../blueprint/shapes.js';
 import {aiVersion} from './chat.js';
 import {compile} from './check.js';
 import {diagnosticReport} from './diagnostics.js';
@@ -46,7 +47,8 @@ export function withSource(house,source,report=false) {
   return {...house,studio};
 }
 
-export async function readCard(file,readBlueprint){
+// Only the Node tool reads an older card. An AI model can then repair its data.
+export async function readCard(file,readBlueprint,older=false){
   let record;
   try{record=await readPortable(file);}
   catch(error){
@@ -54,19 +56,25 @@ export async function readCard(file,readBlueprint){
       try{
         const {house,pack}=await readBlueprint(file);
         return house??pack;
-      }catch{ /* Try the original editable script profile next. */ }
+      }catch(problem){
+        // Try the original editable script profile next.
+        if(problem instanceof CardVersionError)throw problem;
+      }
     }
-    try{return await readScriptPNG(file);}
-    catch{throw Error('Open the original PuttyPNG file. Copying or resizing can change the pixels. '+error.message);}
+    try{return await readScriptPNG(file,older);}
+    catch(problem){
+      if(problem instanceof CardVersionError)throw problem;
+      throw Error('Open the original PuttyPNG file. Copying or resizing can change the pixels. '+error.message);
+    }
   }
   const {data,name}=record;
-  if(name==='home.house.gz')return materialize(await readPackage(new Blob([data]),{resolveStock:expand}));
+  if(name==='home.house.gz')return materialize(await expand(openShapes(unstamp(await unarchive(data),older))));
   if(name==='furniture.pack.gz'){
-    const pack=await unarchive(data,8*1024*1024);
+    const pack=unstamp(await unarchive(data,8*1024*1024),older);
     await resolvePack(pack);
     return pack;
   }
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
+  return unstamp(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data)),older);
 }
 
 // A complete checkpoint goes in one viewer-compatible archive, even before
@@ -76,17 +84,17 @@ export async function housePNG(input,{report=false,furnished}={}){
   if(source?.update||source?.furniture===1){
     const name=source.update?'update.json':'furniture.json';
     const json=JSON.stringify(source);
-    const file=await portablePNG(name,new TextEncoder().encode(json),source);
+    const file=await portablePNG(name,new TextEncoder().encode(JSON.stringify(stamp(source))),source);
     if(JSON.stringify(await readCard(file))!==json)throw Error('Save the original script. The PNG verification failed.');
     return file;
   }
   if(source?.format==='HarrisXR.Furniture'){
     await resolvePack(source);
-    return portablePNG('furniture.pack.gz',await archive(source),source);
+    return portablePNG('furniture.pack.gz',await archive(stamp(source)),source);
   }
-  let house=source?.format===FORMAT?await materialize(validateHouse(source)):withSource(compile(source),source,report);
+  let house=source?.format===FORMAT?await materialize(snapShapes(validateHouse(source))):withSource(compile(source),source,report);
   if(furnished!==undefined)house.settings={...house.settings,furnished};
-  const bytes=await archive(await compact(stripInstances(house)));
+  const bytes=await archive(stamp(packShapes(await compact(stripInstances(house)))));
   if(bytes.length>4194304)throw Error('Save JSON or separate the furniture to fit this house in a PuttyPNG.');
   const file=await portablePNG('home.house.gz',bytes,house.studio?.source??house.model,house);
   const back=await readCard(file);

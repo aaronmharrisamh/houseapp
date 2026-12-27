@@ -5,6 +5,7 @@ import {materialize} from './furniture.js';
 import {digest} from './hash.js';
 import {expand} from './stock.js';
 import {readBlueprint} from './codec.js';
+import {CardVersionError} from './archive.js';
 
 const memory=new Map();
 async function stored(hash,pack){
@@ -56,7 +57,10 @@ export async function receive(files,{current,open,show,report,decode}){
       // Keep the original worker for native viewer cards and older compression modes.
       if(file.type==='image/png'||/\.png$/i.test(file.name)){
         try{input=await readBlueprint(file);}
-        catch{input=await decode(file,current);}
+        catch(error){
+          if(error instanceof CardVersionError)throw error;
+          input=await decode(file,current);
+        }
       }else input=await decode(file,current);
     }else if(isBlueprint(file))input=await readBlueprint(file);
     else input={house:await readPackage(file,{resolveStock:expand})};

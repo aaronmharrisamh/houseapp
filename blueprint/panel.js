@@ -1,6 +1,8 @@
 import {makeShare} from './share.js';
 import {renderCard} from './codec.js';
 import {notice} from './engine.js';
+import {withLabel} from './metadata.js';
+import {labelLength} from '../layout/shell.js';
 import {installPreview} from './preview.js';
 import {demoHome,visitURL} from './catalogue.js';
 import {furnitureControls} from './actions.js';
@@ -30,6 +32,7 @@ export async function showShare(input,callbacks,controls=[],initial){
   dialog.innerHTML=`
     <header><span>${symbol} PuttyPNG</span><button aria-label="Close" data-close>×</button></header>
     <div class="bp-cards"></div>
+    <label class="bp-label">Label <input name="label" maxlength="${labelLength}" placeholder="Optional, such as Ideal" autocomplete="off"></label>
     <div class="bp-summary" role="status">Drawing the blueprint…</div>
     <div class="bp-row"><button data-copy disabled>Copy this blueprint!</button><button data-paste>Paste</button></div>
     <p>${instructions}</p>
@@ -58,10 +61,12 @@ export async function showShare(input,callbacks,controls=[],initial){
   const info=q('.bp-summary'),cards=q('.bp-cards'),main=q('[data-copy]'),pack=input.house?.furnishings?.pack;
   const message=(s,error=false)=>{info.textContent=s;info.classList.toggle('bp-error',error);};
   field('author').value=input.house?.blueprint?.author??'';
+  field('label').value=input.house?.blueprint?.label??'';
   q('pre').textContent=notice;
   q('[data-pack]').hidden=!pack;
   q('[data-actions]').hidden=!controls.length;
   q('[data-example]').hidden=!input.house;
+  q('.bp-label').hidden=!input.house;
   q('[data-address]').hidden=q('[data-privacy]').hidden=!input.house;
   q('[data-raw]').textContent=input.house?'House file (.gz)':'Pack JSON';
   let result,urls=[],generation=0;
@@ -129,6 +134,12 @@ export async function showShare(input,callbacks,controls=[],initial){
   q('[data-close]').onclick=()=>dialog.close();
   dialog.onclose=()=>{generation++;clear();dialog.remove();};
   dialog.onkeydown=e=>e.stopPropagation();
+  // The label is a part of the house, so both downloads and the next preview keep it.
+  field('label').onchange=()=>{
+    input={...input,house:withLabel(input.house,field('label').value)};
+    callbacks.label?.(input.house);
+    refresh();
+  };
   q('.bp-prefs').onchange=q('.bp-address').onchange=refresh;
   q('[data-raw]').onclick=()=>save(result.file,input.house?'home.house.gz':'furniture.pack.json');
   q('[data-native]').onclick=async()=>{
@@ -179,7 +190,12 @@ export function installShare(tour,entry,open,decode){
     if(!stay)timer=setTimeout(()=>{note.hidden=true;},4000);
   };
   const controls=furnitureControls(tour.packageFurniture);
-  const callbacks={decode,key:entry.key,current:entry.data,open,report,show:pack=>showShare({pack},callbacks)};
+  const callbacks={decode,key:entry.key,current:entry.data,open,report,show:pack=>showShare({pack},callbacks),
+    label(house){
+      const {blueprint,studio}=house;
+      Object.assign(entry.data,{blueprint},studio&&{studio});
+      tour.blueprintChanged();
+    }};
   share.onclick=async()=>{
     preview.close();
     share.disabled=true;

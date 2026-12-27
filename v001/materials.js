@@ -7,13 +7,16 @@ const make = (name, color, roughness, more = {}) => {
   material.name = name;
   return material;
 };
+const own = (list, key, value) => Object.defineProperty(list, key, { value, enumerable: true, writable: true, configurable: true });
 const cloth = (name, map, bump, more = {}) => make(name, 0xffffff, 1, { map, bumpMap: bump, bumpScale: 1.5, ...more });
 
 export function makeMaterials(assets) {
   T.useAssets(assets);
   const fuzz = T.fuzz(), weave = T.fuzz(0.35, 9, 110);
-  const picture = (name, more) => make(name, 0xffffff, 0.8, { map: T.photo(name), ...more });
-  const border = T.photo('border');
+  const sprig = T.sprig(), swirl = T.swirl(), plaid = T.plaid(), scroll = T.scroll();
+  let landscape;
+  const picture = (name, more) => make(name, 0xffffff, 0.8, { map: T.photo(name, () => landscape ??= T.print()), ...more });
+  const border = T.photo('border', T.vine);
   border.wrapS = THREE.MirroredRepeatWrapping;
   const M = {
     // Walls, floors and trim
@@ -61,16 +64,16 @@ export function makeMaterials(assets) {
     deck: make('deck', 0xffffff, 0.8, { map: T.wood([158, 106, 72], [100, 62, 40], 3, 59) }),
     gilt: make('gilt', 0x9a7a42, 0.4, { metalness: 0.55 }), silver: make('silver', 0xb9b6ac, 0.4, { metalness: 0.6 }),
     // Cloth
-    floral: cloth('floral', T.photo('floral', [2.6, 1.9]), weave), paisley: cloth('paisley', T.photo('paisley', [2.6, 2.4]), fuzz),
-    stripe: cloth('stripe', T.photo('stripe', [1.6, 2.1]), weave), plaid: cloth('plaid', T.plaid(), weave), swirl: cloth('swirl', T.swirl(), weave),
-    sprig: cloth('sprig', T.sprig(), fuzz), damask: cloth('damask', T.damask(), weave), wicker: cloth('wicker', T.wicker(), weave),
-    needlepoint: cloth('needlepoint', T.damask([196, 190, 160], [128, 74, 70]), weave), towel: cloth('towel', T.photo('towel', [1.1, 1.3]), weave),
+    floral: cloth('floral', T.photo('floral', () => sprig, [2.6, 1.9]), weave), paisley: cloth('paisley', T.photo('paisley', () => swirl, [2.6, 2.4]), fuzz),
+    stripe: cloth('stripe', T.photo('stripe', () => plaid, [1.6, 2.1]), weave), plaid: cloth('plaid', plaid, weave), swirl: cloth('swirl', swirl, weave),
+    sprig: cloth('sprig', sprig, fuzz), damask: cloth('damask', T.damask(), weave), wicker: cloth('wicker', T.wicker(), weave),
+    needlepoint: cloth('needlepoint', T.damask([196, 190, 160], [128, 74, 70]), weave), towel: cloth('towel', T.photo('towel', () => scroll, [1.1, 1.3]), weave),
     gold: make('gold', 0xd0b073, 0.75, { bumpMap: weave, side: THREE.DoubleSide }), sheer: make('sheer', 0xf4ecda, 1, { transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
     drape: make('drape', 0x7d7478, 0.95, { bumpMap: weave, side: THREE.DoubleSide }), blind: make('blind', 0xe3e4e1, 0.8, { side: THREE.DoubleSide }),
     blue: make('blue', 0x6f9ec8, 1, { bumpMap: fuzz, bumpScale: 4 }), paleBlue: make('paleBlue', 0xa9c6cf, 1, { bumpMap: weave }),
     linen: make('linen', 0xf1efea, 1, { bumpMap: weave }), tan: make('tan', 0xcdb9a2, 1, { bumpMap: weave }),
     leather: make('leather', 0x5a3a22, 0.4, { bumpMap: T.fuzz(0.8, 13, 90), bumpScale: 1.2 }), red: make('red', 0xa03038, 0.9),
-    blueTowel: make('blueTowel', 0x5566a8, 1, { bumpMap: fuzz, bumpScale: 4 }), grayTowel: make('grayTowel', 0x75869c, 1, { bumpMap: fuzz, bumpScale: 4 }), shag: make('shag', 0xb9bab9, 1, { bumpMap: fuzz, bumpScale: 6 }), scroll: cloth('scroll', T.scroll(), fuzz),
+    blueTowel: make('blueTowel', 0x5566a8, 1, { bumpMap: fuzz, bumpScale: 4 }), grayTowel: make('grayTowel', 0x75869c, 1, { bumpMap: fuzz, bumpScale: 4 }), shag: make('shag', 0xb9bab9, 1, { bumpMap: fuzz, bumpScale: 6 }), scroll: cloth('scroll', scroll, fuzz),
     // Lamps
     shade: make('shade', 0xf4ead6, 0.9, { emissive: 0xffe9c8, emissiveIntensity: 0.22, side: THREE.DoubleSide }),
     bulb: make('bulb', 0xffffff, 0.4, { emissive: 0xfff0d2, emissiveIntensity: 2.2 }), panelLight: make('panelLight', 0xffffff, 0.5, { emissive: 0xfffdf6, emissiveIntensity: 1.7 }),
@@ -82,20 +85,41 @@ export function makeMaterials(assets) {
   // One picture for each item that crops.py made.
   M.art = Object.fromEntries(['wave', 'cabin', 'sailboat', 'ship', 'blossoms', 'bird1', 'bird2', 'iris', 'garden', 'tea', 'heron', 'snow', 'park', 'cottage', 'barn', 'roses', 'poster']
     .map(name => [name, picture(name)]));
-  M.rug = Object.fromEntries(['living', 'dining', 'patio', 'foyer'].map(name => [name, make(`rug-${name}`, 0xffffff, 1, { map: T.photo(`rug-${name}`), bumpMap: fuzz })]));
-  const lit = (name, power) => { const map = T.photo(name); return make(name, 0x000000, 0.2, { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: power }); };
-  M.fire = lit('fire', 1.3);
-  M.mountain = lit('mountain', 0.9);
+  const rugs = { living: ['#cfc3ae', '#8c7f6d'], dining: ['#7b3a36', '#d8c49a'], patio: ['#a9b1ab', '#66736f'], foyer: ['#d9cdb8', '#5a6a80'] };
+  M.rug = Object.fromEntries(Object.entries(rugs).map(([name, colors]) => [name, make(`rug-${name}`, 0xffffff, 1, { map: T.photo(`rug-${name}`, () => T.rug(...colors)), bumpMap: fuzz })]));
+  const lit = (name, power, draw) => { const map = T.photo(name, draw); return make(name, 0x000000, 0.2, { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: power }); };
+  M.fire = lit('fire', 1.3, T.flames);
+  M.mountain = lit('mountain', 0.9, T.lake);
   for (const name of ['glass', 'showerGlass', 'sheer', 'bulb', 'panelLight', 'shade']) M[name].userData.noShadow = true;
   M.border.userData.noShadow = true;
+
+  // The other floors of the finish menu. Draw one only when a house uses it. Until
+  // then a floor stays out of Object.values, so nothing draws it by accident.
+  const later = (name, create) => {
+    let made;
+    Object.defineProperty(M, name, { configurable: true, get() {
+      made ??= create();
+      for (const list of [M, this]) own(list, name, made);
+      return made;
+    } });
+  };
+  let boards;
+  for (const [name, color, roughness] of [['paleFloor', 0xf6efe6, 0.3], ['vinyl', 0xd2c1b1, 0.38], ['grayVinyl', 0xbccce9, 0.4], ['darkOak', 0x755746, 0.24]])
+    later(name, () => make(name, color, roughness, { map: boards ??= T.paleBoards() }));
+  later('grayCarpet', () => make('grayCarpet', 0xffffff, 1, { map: T.carpet([160, 160, 162], 5), bumpMap: fuzz, bumpScale: 2.5 }));
+  later('carrara', () => make('carrara', 0xffffff, 0.12, { map: T.marble('#e6e6e7', '150,155,162,.42') }));
+  later('bathTile', () => make('bathTile', 0xffffff, 0.13, { map: T.tiles({ base: [228, 228, 228], joint: [201, 201, 198], size: 1, line: 3, accent: [43, 45, 49] }) }));
+  later('hexTile', () => make('hexTile', 0xffffff, 0.16, { map: T.hexagons({ base: [230, 230, 230], joint: [196, 196, 192], size: 0.17 }) }));
+  later('terrazzo', () => make('terrazzo', 0xffffff, 0.14, { map: T.ground([186, 183, 176], [[122, 118, 112], [232, 229, 221], [156, 143, 126]], 4, 165, 6) }));
   return M;
 }
 
 export function applyPalette(standard, palette = {}, surfaces = {}) {
-  const M = { ...standard };
+  // A spread would leave out the floors that are not drawn yet.
+  const M = Object.defineProperties({}, Object.getOwnPropertyDescriptors(standard));
   for (const [key, color] of Object.entries(palette)) {
     if (Object.hasOwn(standard, key) && standard[key].isMaterial) {
-      M[key] = standard[key].clone();
+      own(M, key, standard[key].clone());
       M[key].color.setHex(color);
     }
     else M[key] = make(key, color, 0.65);
@@ -105,7 +129,7 @@ export function applyPalette(standard, palette = {}, surfaces = {}) {
   const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
   for (const [key, settings] of Object.entries(surfaces ?? {})) {
     if (!Object.hasOwn(M, key) || !M[key]?.isMaterial || !settings) continue;
-    if (M[key] === standard[key]) M[key] = M[key].clone();
+    if (M[key] === standard[key]) own(M, key, M[key].clone());
     const mat = M[key];
     if (fraction(settings.roughness)) mat.roughness = settings.roughness;
     if (fraction(settings.metalness)) mat.metalness = settings.metalness;

@@ -32,6 +32,9 @@ export function diagnosis({id,message='',missing}) {
   if(/No way in|blocked|start is|stop is/i.test(message)) return issue('05',id,'Clear the path from the entry to this position');
   if(/fixed light|room in Final|without lighting/i.test(message))return issue('08',id,'Check the room in Final and add a fixed light if necessary');
   if(/overlap|wall|outline|opening|hinge|sill/i.test(message)) return issue('03',id,'Align the room edges and check the position of each opening');
+  const dense=message.match(/^Dense mesh of (\d+)/);
+  if(dense) return issue('13',id,'Replace the mesh of '+dense[1]+' triangles with a library model or built-in shapes, or simplify it below 4000');
+  if(/^Long decimals/.test(message)) return issue('13',id,'Round the shape numbers in the script to 3 decimals');
   const finish=message.match(/Unknown material ([\w-]+)/);
   if(finish)return issue('07',id,'Define the missing finish '+short(finish[1])+' in the palette or use a known material');
   if(/finish|material|palette/i.test(message)) return issue('07',id,'Replace the unknown finish or add its color to the palette');

@@ -5,6 +5,7 @@ import { buildWalls } from './walls.js';
 import { addStairs } from './stairs.js';
 
 export const defaults = Object.freeze({wall:0.36, ceiling:9, slab:1, floor:'oak', yaw:0});
+export const labelLength = 48;
 export const validId = s => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(s);
 export const label = id => id.replaceAll('-', ' ').replace(/\b[a-z]/g, s => s.toUpperCase());
 
@@ -114,5 +115,9 @@ export function shell(draft) {
   const pkg={format:FORMAT,schemaVersion:VERSION,id:d.id??'new-house',name:model.name,revision:d.revision??1,
     model,tour,groups:[],views:[],assets:{},settings:{furnished:true}};
   if (d.property !== undefined) pkg.property=structuredClone(d.property);
+  if (d.label !== undefined) {
+    if (typeof d.label!=='string' || !d.label.trim() || d.label.length>labelLength) throw Error('Use a label of 1 to '+labelLength+' characters.');
+    pkg.blueprint={label:d.label.trim()};
+  }
   return validateHouse(pkg);
 }

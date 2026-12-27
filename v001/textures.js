@@ -44,8 +44,9 @@ function grain(g, w, h, r, amount, blur = 1) {
 }
 
 // Oak strips, 2 1/4 inches wide, that go left to right.
-export function oak() {
-  const r = random(7), W = 2048, H = 1024, rows = 16, tones = [[186, 118, 64], [172, 102, 52], [198, 132, 78], [160, 92, 46], [190, 124, 72], [178, 108, 58]];
+const oakTones = [[186, 118, 64], [172, 102, 52], [198, 132, 78], [160, 92, 46], [190, 124, 72], [178, 108, 58]];
+export function oak(tones = oakTones, stain = [70, 34, 12]) {
+  const r = random(7), W = 2048, H = 1024, rows = 16;
   return draw(W, H, g => {
     const h = H / rows;
     for (let i = 0; i < rows; i++) {
@@ -63,7 +64,7 @@ export function oak() {
           // Long fine grain, and on some boards the arches of flat-sawn oak.
           for (let n = 0; n < 26; n++) {
             const y = i * h + q() * h, k = 0.72 + q() * 0.5;
-            g.strokeStyle = `rgba(${mix(tone, [70, 34, 12], 0.55).map(Math.round).join()},${0.10 + q() * 0.22})`;
+            g.strokeStyle = `rgba(${mix(tone, stain, 0.55).map(Math.round).join()},${0.10 + q() * 0.22})`;
             g.lineWidth = 0.6 + q() * 1.6;
             g.beginPath();
             g.moveTo(x + shift, y);
@@ -92,6 +93,8 @@ export function oak() {
     grain(g, W, H, r, 10, 2);
   }, [6, 3]);
 }
+// A pale version of the boards. The tint of a finish makes the other wood floors from it.
+export const paleBoards = () => oak([[222, 196, 162], [212, 184, 148], [230, 206, 174], [204, 174, 138], [224, 198, 164], [216, 190, 154]], [120, 84, 52]);
 
 export const carpet = (base = [214, 204, 190], seed = 3) => draw(512, 512, (g, w, h) => {
   const r = random(seed);
@@ -119,14 +122,34 @@ export const fuzz = (size = 0.6, seed = 5, amount = 150) => draw(256, 256, (g, w
   grain(g, w, h, random(seed + 1), amount * 0.6);
 }, [size, size], { color: false });
 
-// Square tiles with a joint. shift moves every second row.
-export const tiles = ({ base, joint, size, count = 4, shift = 0, seed = 11, change = 0.04, line = 5 }) => draw(512, 512, (g, w, h) => {
+// Square tiles with a joint. shift moves every second row. accent puts a small diamond on each corner.
+export const tiles = ({ base, joint, size, count = 4, shift = 0, seed = 11, change = 0.04, line = 5, accent }) => draw(512, 512, (g, w, h) => {
   const r = random(seed), s = w / count;
   g.fillStyle = rgb(joint);
   g.fillRect(0, 0, w, h);
   for (let j = 0; j < count; j++) for (let i = -1; i <= count; i++) {
     g.fillStyle = rgb(base, 1 - change / 2 + random(seed + j * 31 + (i + count) % count)() * change);
     g.fillRect(i * s + (j % 2) * shift * s + line / 2, j * s + line / 2, s - line, s - line);
+  }
+  if (accent) for (let j = 0; j <= count; j++) for (let i = 0; i <= count; i++) for (const [color, d] of [[joint, 0.19], [accent, 0.16]]) {
+    g.fillStyle = rgb(color);
+    g.beginPath();
+    for (const [x, y] of [[d, 0], [0, d], [-d, 0], [0, -d]]) g.lineTo((i + x) * s, (j + y) * s);
+    g.fill();
+  }
+  grain(g, w, h, r, 5, 2);
+}, [size * count, size * count]);
+
+// Small hexagons in rows. An even number of rows repeats without a seam.
+export const hexagons = ({ base, joint, size, count = 12, rows = 14, seed = 13 }) => draw(512, 512, (g, w, h) => {
+  const r = random(seed), s = w / count, radius = (s - 2.5) / Math.sqrt(3);
+  g.fillStyle = rgb(joint);
+  g.fillRect(0, 0, w, h);
+  for (let j = 0; j <= rows; j++) for (let i = -1; i <= count; i++) {
+    g.fillStyle = rgb(base, 0.92 + random(seed + j % rows * 31 + (i + count) % count)() * 0.12);
+    g.beginPath();
+    for (let k = 0; k < 6; k++) g.lineTo((i + (j % 2) / 2 + 0.5) * s + Math.sin(k * Math.PI / 3) * radius, j * h / rows + Math.cos(k * Math.PI / 3) * radius);
+    g.fill();
   }
   grain(g, w, h, r, 5, 2);
 }, [size * count, size * count]);
@@ -274,12 +297,12 @@ export const wicker = () => draw(256, 256, (g, w, h) => {
 }, [0.7, 0.7]);
 
 // Cream stone with soft veins, for the tub and the vanity tops.
-export const marble = () => draw(1024, 1024, (g, w, h) => {
+export const marble = (base = '#e9e0d6', vein = '196,178,166,.35') => draw(1024, 1024, (g, w, h) => {
   const r = random(101);
-  g.fillStyle = '#e9e0d6';
+  g.fillStyle = base;
   g.fillRect(0, 0, w, h);
   soft(g, w, h, 6, g => { for (let i = 0; i < 46; i++) {
-    g.strokeStyle = r() < 0.6 ? 'rgba(255,252,248,.55)' : 'rgba(196,178,166,.35)';
+    g.strokeStyle = r() < 0.6 ? 'rgba(255,252,248,.55)' : `rgba(${vein})`;
     g.lineWidth = 4 + r() * 22;
     let x = r() * w, y = r() * h;
     g.beginPath();
@@ -383,13 +406,112 @@ export function sky() {
   return t;
 }
 
+// ---- Drawings for the pictures that a PuttyPNG leaves out ----
+
+// A navy wallpaper border with a vine. It fills the height of its strip.
+export const vine = () => draw(768, 192, (g, w, h) => {
+  g.fillStyle = '#18233f';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#7f2632';
+  for (const y of [5, h - 11]) g.fillRect(0, y, w, 6);
+  const wave = x => h / 2 + Math.sin(x / w * Math.PI * 4) * 30;
+  g.strokeStyle = '#9b8a66';
+  g.lineWidth = 5;
+  g.beginPath();
+  for (let x = 0; x <= w; x += 8) g.lineTo(x, wave(x));
+  g.stroke();
+  const petals = (x, y, count, far, size, color) => {
+    g.fillStyle = color;
+    for (let k = 0; k < count; k++) { const a = k / count * Math.PI * 2; g.beginPath(); g.ellipse(x + Math.cos(a) * far, y + Math.sin(a) * far, size, size * 0.56, a, 0, 7); g.fill(); }
+  };
+  for (let i = 0; i < 4; i++) {
+    const x = (i + 0.5) * w / 4, y = wave(x);
+    petals(x, y, 6, 40, 20, i % 2 ? '#48677d' : '#4d7060');
+    petals(x, y, 8, 21, 17, i % 2 ? '#a63a42' : '#d6bf92');
+    petals(x, y, 6, 8, 8, i % 2 ? '#e6d3a6' : '#a63a42');
+    petals(x + w / 8, h - wave(x + w / 8 - 48), 5, 7, 6, '#7f9bb8');
+  }
+}, [1, 1]);
+
+// The glow in the fireplace.
+export const flames = () => draw(240, 150, (g, w, h) => {
+  g.fillStyle = '#0c0706';
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'lighter';
+  const r = random(191);
+  const glow = (x, y, size, color, tall = 1) => {
+    g.save();
+    g.translate(x, y);
+    g.scale(1, tall);
+    const f = g.createRadialGradient(0, 0, 0, 0, 0, size);
+    f.addColorStop(0, `rgba(${color},.9)`);
+    f.addColorStop(1, `rgba(${color},0)`);
+    g.fillStyle = f;
+    g.fillRect(-size, -size, size * 2, size * 2);
+    g.restore();
+  };
+  glow(w / 2, h * 0.72, 118, '120,40,8', 0.62);
+  for (let i = 0; i < 26; i++) glow(w * (0.2 + r() * 0.6), h * (0.62 + r() * 0.14), 7 + r() * 13, i % 3 ? '214,92,18' : '255,190,96', 1.5 + r() * 1.1);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#1d0f0a';
+  for (const [x, y, turn] of [[62, 122, 0.06], [96, 128, -0.1]]) { g.save(); g.translate(x, y); g.rotate(turn); g.fillRect(0, 0, 88, 12); g.restore(); }
+}, [1, 1]);
+
+// The mountain lake on a television.
+export const lake = () => draw(320, 180, (g, w, h) => {
+  const f = g.createLinearGradient(0, 0, 0, h);
+  for (const [at, color] of [[0, '#6f9bc6'], [0.45, '#f0cfae'], [0.56, '#8fa9bd'], [1, '#33506b']]) f.addColorStop(at, color);
+  g.fillStyle = f;
+  g.fillRect(0, 0, w, h);
+  const shore = h * 0.56;
+  for (const [color, tall, seed] of [['#7c86a6', 62, 1.1], ['#4c5f63', 26, 2.7]]) for (const way of [-1, 0.6]) {
+    g.globalAlpha = way < 0 ? 1 : 0.5;
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(0, shore);
+    for (let x = 0; x <= w; x += 10) g.lineTo(x, shore + way * tall * (0.35 + 0.65 * Math.abs(Math.sin(x / 47 + seed)) * (0.7 + 0.3 * Math.cos(x / 13))));
+    g.lineTo(w, shore);
+    g.fill();
+  }
+}, [1, 1]);
+
+// A rug with a plain field and two borders.
+export const rug = (field, line) => draw(256, 256, (g, w, h) => {
+  for (const [edge, color] of [[0, line], [16, field], [26, line], [32, field]]) { g.fillStyle = color; g.fillRect(edge, edge, w - edge * 2, h - edge * 2); }
+  g.strokeStyle = line;
+  g.lineWidth = 3;
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(56 + i * 48, 56 + j * 48, 12, 17, (i + j) % 2 * 1.57, 0, 7); g.stroke(); }
+  grain(g, w, h, random(201), 16);
+}, [1, 1]);
+
+// A quiet landscape for a picture frame. It needs no canvas.
+export function print() {
+  const n = 256, pixels = new Uint8Array(n * n * 4);
+  for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) {
+    const x = col / n, y = row / n;
+    const color = y < 0.22 + 0.11 * Math.cos(x * 5) ? [68, 89, 81]
+      : y < 0.37 + 0.1 * Math.sin(x * 6 - 2) ? [131, 150, 141]
+      : y < 0.48 + 0.11 * Math.cos(x * 7 - 1) ? [204, 193, 168]
+      : (x - 0.67) ** 2 + (y - 0.7) ** 2 < 0.014 ? [195, 127, 87] : [239, 230, 208];
+    pixels.set([...color, 255], (row * n + col) * 4);
+  }
+  const t = new THREE.DataTexture(pixels, n, n);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = true;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 const loader = new THREE.TextureLoader(), pictures = [];
 // A picture that crops.py cut from a listing photo. size gives a repeating fabric; without it the picture fills its shape.
+// A PuttyPNG leaves these pictures out. draw then gives a drawing for the same place.
 let artwork;
 export function useAssets(assets) { artwork = assets; }
-export function photo(name, size = null) {
+export function photo(name, draw, size = null) {
   const data = artwork['art/' + name + '.jpg'];
-  if (!data) return new THREE.Texture();
+  if (!data) return draw();
   let ready;
   pictures.push(new Promise(done => { ready = done; }));
   const t = loader.load('data:image/jpeg;base64,' + data, ready, undefined, () => { console.error(`The picture ${name} is missing.`); ready(); });

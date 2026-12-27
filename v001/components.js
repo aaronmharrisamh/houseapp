@@ -11,19 +11,25 @@ function material(M, key) {
   return value;
 }
 
-export function checkMaterials(data, M) {
+// Every finish that a V001 house can name. materials.js makes them. The names after
+// finishes show a picture from the package, or a drawing if a PuttyPNG left it out.
+export const finishes = ('wall ceiling trim door oak darkOak paleFloor vinyl grayVinyl carpet stairCarpet grayCarpet tile wallTile bathTile hexTile terrazzo carrara ceilingPanel mustard siding stucco shingles stone lattice concrete asphalt grass mulch bark paleBark evergreen autumn autumn2 redLeaf hedge darkGlass garageDoor glass showerGlass frost mirror brass chrome steel darkSteel black blackGlass blackMetal knob granite brick marble porcelain white cabinet counterWhite wood cherry mahogany walnut fruitwood pine ivory espresso deck gilt silver plaid swirl sprig damask wicker needlepoint gold sheer drape blind blue paleBlue linen tan leather red blueTowel grayTowel shag scroll shade bulb panelLight leaf pink rose petal pineTree green teal navy crystal cream paper beige').split(' ');
+const named = list => Object.fromEntries(list.map(name => [name, { isMaterial: true }]));
+export const known = {
+  ...named([...finishes, 'border', 'floral', 'paisley', 'stripe', 'towel', 'fire', 'mountain']),
+  rug: named(['living', 'dining', 'patio', 'foyer']),
+  art: named('wave cabin sailboat ship blossoms bird1 bird2 iris garden tea heron snow park cottage barn roses poster'.split(' '))
+};
+
+// The same check runs before a card is saved and before a house is opened.
+export function checkMaterials(data, M = { ...named(Object.keys(data.model.palette ?? {})), ...known }) {
   const used = new Set();
   for (const level of data.model.levels) {
     for (const r of level.rooms) for (const k of [r.floor, r.ceilingMaterial, r.wallMaterial]) if (k) used.add(k);
     for (const w of level.walls) if (w.skin) used.add(w.skin);
   }
   for (const g of data.groups) for (const [,key] of g.parts) used.add(key);
-  for (const key of used) {
-    material(M, key);
-    const name = key.startsWith('art.') ? key.slice(4) : key.startsWith('rug.') ? key.replace('.', '-')
-      : ['mountain','border','fire','towel','paisley','stripe','floral'].includes(key) ? key : null;
-    if (name && !Object.hasOwn(data.assets, 'art/' + name + '.jpg')) throw new Error('Missing artwork ' + name);
-  }
+  for (const key of used) material(M, key);
 }
 
 // Only the closed list of shape names checked by validateHouse can reach the kit.

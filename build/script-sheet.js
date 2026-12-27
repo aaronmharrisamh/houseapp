@@ -3,7 +3,7 @@ import {floorRows,lotDiagram,acresText,feetText} from '../blueprint/sheet.js';
 import {analyzeHouse} from '../v001/geometry.js';
 import {shell,feet} from '../layout/shell.js';
 import {outdoor} from '../layout/outdoor.js';
-import {lettering} from './lettering.js';
+import {lettering,capitals} from './lettering.js';
 
 // A small indexed path target for Solid36. The portable encoder works
 // without a canvas, installed fonts, a browser or a graphics driver.
@@ -71,10 +71,13 @@ export function scriptSheet(script,compiled,line,rect,brush){
     try{house=portableHouse(script);}catch{return false;}
   }
   const report=analyzeHouse(house),site=report.site;
+  const mark=capitals(house.blueprint?.label??'');
   const ctx=plotter(line,rect,brush),white=brush(3,7),aqua=brush(2,7),blue=brush(5,7);
   const text=(s,x,y,w,size=1.65,ink=white)=>lettering(line,s,x,y,size,ink,false,w-10);
   const diagram=lotDiagram(site,{x:370,y:141,w:111,h:103});
-  drawHouse(ctx,house,'hero',{x:22,y:112,w:diagram?327:468,h:165});
+  const top=mark?131:112,width=diagram?327:468;
+  if(mark)text(mark,22+width/2,109,width,1.75,brush(9,7));
+  drawHouse(ctx,house,'hero',{x:22,y:top,w:width,h:277-top});
   if(diagram){
     const shape=(poly,fill)=>{
       ctx.rect(362,135,127,114);
@@ -95,16 +98,16 @@ export function scriptSheet(script,compiled,line,rect,brush){
   const step=476/items.length;
   items.forEach((s,i)=>text(s,18+step*(i+.5),285,step,1.5,aqua));
   rect(15,306,482,1,8);
-  const rows=floorRows(report),width=480/rows.length;
+  const rows=floorRows(report),column=480/rows.length;
   rows.forEach((r,i)=>{
-    const x=16+width*(i+.5);
-    if(i)rect(x-width/2,313,1,96,8);
-    if(r.more){text('+'+r.more+' LEVELS',x,350,width);return;}
+    const x=16+column*(i+.5);
+    if(i)rect(x-column/2,313,1,96,8);
+    if(r.more){text('+'+r.more+' LEVELS',x,350,column);return;}
     const extra=16*r.portions.length;
-    drawHouse(ctx,house,'plan',{x:x-width/2+8,y:311,w:width-16,h:57-extra},r.level,r.garage);
-    text(r.title.toUpperCase()+' FT²',x,373-extra,width,1.45,blue);
-    text(fact(r.area,r.est),x,394-extra,width,1.76,white);
-    r.portions.forEach((p,j)=>text(p.key.toUpperCase()+' '+fact(p.area,p.estimated),x,412-extra+j*16,width,1.36,aqua));
+    drawHouse(ctx,house,'plan',{x:x-column/2+8,y:311,w:column-16,h:57-extra},r.level,r.garage);
+    text(r.title.toUpperCase()+' FT²',x,373-extra,column,1.45,blue);
+    text(fact(r.area,r.est),x,394-extra,column,1.76,white);
+    r.portions.forEach((p,j)=>text(p.key.toUpperCase()+' '+fact(p.area,p.estimated),x,412-extra+j*16,column,1.36,aqua));
   });
   return true;
 }

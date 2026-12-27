@@ -10,15 +10,7 @@ import { checkProgress } from './checkpoint.js';
 import { withFurniture } from './sets.js';
 
 // Only materials that work with no artwork belong in the draft catalog.
-export const finishes = ('wall ceiling trim door oak carpet stairCarpet tile wallTile ceilingPanel mustard siding stucco shingles stone lattice concrete asphalt grass mulch bark paleBark evergreen autumn autumn2 redLeaf hedge darkGlass garageDoor glass showerGlass frost mirror brass chrome steel darkSteel black blackGlass blackMetal knob granite brick marble porcelain white cabinet counterWhite wood cherry mahogany walnut fruitwood pine ivory espresso deck gilt silver plaid swirl sprig damask wicker needlepoint gold sheer drape blind blue paleBlue linen tan leather red blueTowel grayTowel shag scroll shade bulb panelLight leaf pink rose petal pineTree green teal navy crystal cream paper beige').split(' ');
-
-function checkFinishKeys(p) {
-  const stub={isMaterial:true}, keys=[...finishes,...Object.keys(p.model.palette??{}),'border','floral','paisley','stripe','towel','fire','mountain'];
-  const M=Object.fromEntries(keys.map(k=>[k,stub]));
-  for (const [k,names] of [['rug','living dining patio foyer'],['art','wave cabin sailboat ship blossoms bird1 bird2 iris garden tea heron snow park cottage barn roses poster']])
-    M[k]=Object.fromEntries(names.split(' ').map(n=>[n,stub]));
-  checkMaterials(p,M);
-}
+export { finishes } from '../v001/components.js';
 
 const pairs = poly=>poly.map((p,i)=>[p,poly[(i+1)%poly.length]]);
 const side = ([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(v-y)*(a-x);
@@ -61,6 +53,17 @@ function checkLighting(d,p,warn) {
   }
   for(const {r} of rooms)if(!lit.has(r.id))
     warn(r.id,'No window, open wall or fixed light detected. Inspect this room in Final with furniture off.');
+}
+
+// A clean PuttyPNG holds about 295 kB. Dense meshes and long numbers use it up first.
+const DENSE=4000, LONG=2000;
+function checkSize(d,p,warn) {
+  for(const g of p.groups) {
+    const triangles=g.parts.reduce((n,[kind,,args])=>n+(kind==='mesh'?args[0].length/9:0),0);
+    if(triangles>DENSE) warn(g.name,'Dense mesh of '+Math.round(triangles)+' triangles. Use a library model or built-in shapes, or simplify it below '+DENSE+'.');
+  }
+  const long=JSON.stringify(d).match(/\.\d{7,}/g)?.length??0;
+  if(long>LONG) warn(p.id,'Long decimals in '+long+' numbers. Round the shapes in the script to 3 decimals.');
 }
 
 function inspectDraft(d,p,r) {
@@ -120,6 +123,7 @@ function inspectDraft(d,p,r) {
   // Generated positions can move to a clear spot. Never move a position the author specified.
   if(r.errors.length) return;
   checkLighting(d,p,warn);
+  checkSize(d,p,warn);
   const walker=makeWalker(p), house=walker.house;
   const acceptable=(at,room)=>walker.free(...at) && inside(room.poly,at[0],at[1]) && Math.abs(at[2]-room.level.z)<.01;
   const start=p.model.start, room=house.room(entry);
@@ -154,7 +158,7 @@ export function review(input) {
       addItems(data,input.items);
     }
     validateHouse(data);
-    checkFinishKeys(data);
+    checkMaterials(data);
     if(data.property)for(const message of analyzeHouse(data).warnings)report.warnings.push({id:'property',message});
     if(!ready) inspectDraft(input,data,report);
   } catch(e) {

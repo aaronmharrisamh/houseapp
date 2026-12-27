@@ -1,4 +1,5 @@
 import {analyzeHouse} from '../v001/geometry.js';
+import {labelLength} from '../layout/shell.js';
 
 // Measured room floors include garages and basements. Never infer an official living area.
 export function floorArea(house){
@@ -10,6 +11,15 @@ export function locationLabel(house){
   return label(house?.blueprint?.address) || label(house?.model?.address) ||
     label(house?.model?.name) || label(house?.blueprint?.title) || label(house?.name);
 }
+// The label travels in the house data, apart from the name and the address. The
+// editable script keeps the same label. An empty text removes it.
+export function withLabel(house,text){
+  const value=label(text).slice(0,labelLength).trim();
+  if(value===label(house.blueprint?.label))return house;
+  const put=({label:old,...rest}={})=>value?{...rest,label:value}:rest;
+  const {studio}=house;
+  return {...house,blueprint:put(house.blueprint),...studio?.source&&{studio:{...studio,source:put(studio.source)}}};
+}
 const fact=n=>Number.isFinite(n)&&n>0?n:undefined;
 const street=/\b\d{1,7}\s+[^,\d]+/;
 const date=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))?s:undefined;
@@ -19,10 +29,12 @@ export function metadata({house,pack,records},options={}){
   const address=label(facts.address)||label(house?.model.address)||[house?.model.name,house?.name].map(label).find(s=>street.test(s));
   let title=label(facts.title)||label(house?.name)||label(pack?.name)||'House plan';
   if(hiddenAddress&&house&&(street.test(title)||address&&title.toLowerCase().includes(address.toLowerCase())))title='House plan';
+  let tag=label(facts.label);
+  if(hiddenAddress&&address&&tag.toLowerCase().includes(address.toLowerCase()))tag='';
   const year=fact(facts.year??house?.model.yearBuilt);
   const modified=date(label(facts.modified))||date(label(house?.modified).slice(0,10))||
     date(options.date)||new Date().toISOString().slice(0,10);
-  return {title,address:hiddenAddress?'':address||'',hiddenAddress,modified,
+  return {title,label:tag,address:hiddenAddress?'':address||'',hiddenAddress,modified,
     author:label(options.author??facts.author),version:house?house.schemaVersion+' · R'+house.revision:'F001',
     sqft:geometry?.net==null?undefined:Math.round(geometry.net),officialSqft:geometry?.total?.sqft,
     acres:geometry?.site?.acres,year:Number.isInteger(year)&&year<10000?year:undefined,

@@ -4,15 +4,16 @@ import {drawBlueprint} from './art.js';
 import {MAX_DATA} from '../v001/package.js';
 import {expand} from './stock.js';
 import {resolvePack} from './pack.js';
+import {openShapes} from './shapes.js';
 import {materialize} from './furniture.js';
 
-import {unarchive} from './archive.js';
+import {unarchive,unstamp} from './archive.js';
 export {archive,unarchive} from './archive.js';
 
 export async function unpack({bytes,pack}){
-  const value=await unarchive(bytes,pack?8*1024*1024:MAX_DATA);
+  const value=unstamp(await unarchive(bytes,pack?8*1024*1024:MAX_DATA));
   if(pack){await resolvePack(value);return {pack:value};}
-  return {house:await materialize(await expand(value))};
+  return {house:await materialize(await expand(openShapes(value)))};
 }
 
 function header(bytes){

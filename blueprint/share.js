@@ -1,5 +1,7 @@
-import {cleanHouse,withoutMedia} from './clean.js';
+import {cleanHouse,snapShapes,withoutMedia} from './clean.js';
+import {packShapes} from './shapes.js';
 import {archive,renderCard} from './codec.js';
+import {stamp} from './archive.js';
 import {lab} from './engine.js';
 import {metadata} from './metadata.js';
 import {pixelLimit,nativeLimit} from './pixels.js';
@@ -7,6 +9,7 @@ import {materialize,stripInstances} from './furniture.js';
 import {resolvePack} from './pack.js';
 import {compact} from './stock.js';
 import {writePackage} from '../v001/package.js';
+import {checkMaterials} from '../v001/components.js';
 
 export function fit(length,{density='medium',side,reserve=false}={}){
   const max={low:2,medium:3,high:5}[density],sizes=side?[side]:[256,512];
@@ -22,7 +25,7 @@ export function fit(length,{density='medium',side,reserve=false}={}){
 }
 
 async function encode(view,value,options,engine){
-  const bytes=await archive(value);
+  const bytes=await archive(stamp(value.groups?packShapes(value):value));
   if(bytes.length>4194304)return null;
   const settings={op:'make',bytes,pack:!view.house,side:512};
   let best=await engine(settings);
@@ -47,7 +50,8 @@ export async function planShare({house,pack},options={},engine=lab){
     if(!card)throw Error('This furniture pack is too large for a single PNG. Use the F001 JSON file.');
     return [card];
   }
-  const data=await materialize(cleanHouse(house));
+  const data=await materialize(snapShapes(cleanHouse(house)));
+  checkMaterials(data);
   const short=await compact(stripInstances(data));
   const full=await encode({house:data},short,options,engine);
   if(full)return [full];

@@ -124,6 +124,10 @@ node HousePNG.mjs draft.json home.png
 node HousePNG.mjs home.png restored.json
 ```
 
+The same two commands repair a PuttyPNG from before version 0.7.4, which the viewer no longer opens. Restore the JSON from the old PNG, correct any reported fault, and make a new PNG from that JSON.
+
+To tell versions apart, set `"label":"Ideal"` at the root of the script. The card shows the label in green, apart from the house name.
+
 For the complete local project, use Download the Engine on the AI page or read the workspace path in agent.json. Extract the ZIP and run `node Smoke.mjs`. A house PNG stores the compiled tour with its matching script. Add `--report` to include a short check report. The encoder uses PuttyPNG Mark 2 2.38.1 and the viewer clipboard profile. Open the original file if the clipboard changes the pixels. Save JSON or send a separate furniture set if the PNG is too large. Anyone can read a PNG. Exclude private data.
 
 ## Build without a project checkout
@@ -296,9 +300,21 @@ Supply a simple `parcel.boundary` as pairs of local feet. Omit the repeated end 
 
 Use the viewer to check the wireframe. Select 3D or Exploded. Drag to turn the map. The arrow keys also turn it. Select a level to hold it. Select Auto to follow your position.
 
+## Keep the house small
+
+A clean PuttyPNG holds about 295 kB. A larger house needs the 16-bit card, which looks grainy and can lose its data in a copy and paste. Plan for the clean card from the start.
+
+Use library models and the built-in kinds for curtains, bedding, cushions, plants and lamps. They need one line in the script. Build unusual objects from the shape list in the [component guide](./detail.md). A wall panel or a table leg needs a few numbers. One draped bed cover saved as a mesh can need 12,000 points.
+
+Do not write mesh triangles by hand or turn cloth folds and leaves into a mesh. Keep an imported mesh below 4,000 triangles for one item. Define a repeated design once in `sets` and place it many times. The card stores an equal mesh once, so do not vary each copy.
+
+Round positions and sizes to 3 decimals. This is a third of a millimeter. Numbers from a script often have 17 digits, so round them before you write the JSON. For yards and streets, repeat a few trees of 10 to 20 parts. Use fewer parts for objects far from the house.
+
+Studio gives an STD-E13 warning for a dense mesh or for many long numbers. Correct it before the last checkpoint. After `B.make`, read `card.cards[0].native`. If it is `true`, the house did not fit in a clean card. Simplify the largest group and make the card again.
+
 ## Share a PuttyPNG blueprint
 
-Use **Save PuttyPNG** to save the tour and its matching editable draft together. Studio and the HousePNG tool draw the compiled house, floor plans and available lot data on the card. Keep the original file. To share the current tour, use the viewer share button or the following code.
+Use **Save PuttyPNG** to save the tour and its matching editable draft together. Studio and the HousePNG tool draw the compiled house, floor plans and available lot data on the card. Keep the original file. The viewer and Studio open cards of version 0.7.4 or later. Use HousePNG.mjs to restore the JSON from an earlier card and make a new one. To share the current tour, use the viewer share button or the following code.
 
 Use the current viewer or House Studio page. Wait for `window.HouseBlueprint`. Read its `help` text, `example` and `schema`. Use the three optional inspection passes when tools are available. Never include private reference images. Use the browser to create a checked card from the exported file.
 
@@ -311,7 +327,7 @@ if (card.cards.length) await B.read(card.cards[0].blob)
 B.download(card)
 ```
 
-Use the real title. Supply only supported facts. Optional fields in `facts` are title, address, author, modified (YYYY-MM-DD), officialSqft, acres and year. Calculated plan area includes modeled basements and garages. Use `showAddress:false` to hide the printed address. The archive still contains the house data.
+Use the real title. Supply only supported facts. Optional fields in `facts` are title, label, address, author, modified (YYYY-MM-DD), officialSqft, acres and year. Calculated plan area includes modeled basements and garages. A label such as "Ideal" goes on the card in a green tag, apart from the title and the address. In a script, set `label` at the root. Use `showAddress:false` to hide the printed address. The archive still contains the house data.
 
 Use `await B.preview(card.cards[0])` to inspect the PNG at full size when the result has a card. Reopen it in the viewer and check the entry, stairs, sight lines and furnishings. Deliver the original PNG, the verified .house.gz, the source and the estimates. A chat service can change the pixels. Send the PNG as a file. Send the one companion PNG too if the result has two cards. Zero cards means send the gzip file. Never split a single furniture pack.
 

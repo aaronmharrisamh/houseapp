@@ -3,6 +3,7 @@ import { FORMAT } from '../v001/package.js';
 
 const metadata = new Set(['id','name','units','wall','start','entry','palette','surfaces','tour','stairs','outside','extraFloors','mirrors','sunCenter','shadowRadius','sets','placements']);
 metadata.add('property');
+metadata.add('label');
 const object = v => v !== null && typeof v === 'object' && [Object.prototype,null].includes(Object.getPrototypeOf(v));
 const requireEdit = (ok, message) => { if (!ok) throw Error(message); };
 

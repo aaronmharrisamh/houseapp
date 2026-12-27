@@ -4,6 +4,8 @@ import {stockCatalog} from './catalog.js';
 import {notice} from './engine.js';
 import {resolvePack} from './pack.js';
 import {makeShare} from './share.js';
+import {withLabel} from './metadata.js';
+import {labelLength} from '../layout/shell.js';
 import {readBlueprint} from './codec.js';
 import {furnishHouse,materialize} from './furniture.js';
 import {expand} from './stock.js';
@@ -22,7 +24,8 @@ const result = await B.make(saved.file)
 if(result.cards.length)await B.read(result.cards[0].blob)
 B.download(result)
 Use B.stock("cabinet") for natural sizes. B.example and B.schema describe F001.
-Inspect await B.check(pack) for resolved hashes. Supply optional {pack, placements:[{id, item, at:[x,y,z], turn}], facts:{title, address, modified, author, year, officialSqft, acres}} to B.make.
+Inspect await B.check(pack) for resolved hashes. Supply optional {pack, placements:[{id, item, at:[x,y,z], turn}], facts:{title, label, address, modified, author, year, officialSqft, acres}} to B.make.
+A label such as "Ideal" goes on the card in green, apart from the address.
 Use feet and degrees. Place the bottom center. Hinge, slide and light each target a named box.
 B.make(pack) exports furniture only. B.make checks both walks on a house. Inspect all PNGs and verify the final house.
 Deliver the PNG, .house.gz, source and assumptions. Send a second PNG only if returned. Zero cards requires the gzip file.
@@ -42,12 +45,13 @@ async function make(input,options={}){
     for(const [name,value] of Object.entries(options.facts)){
       const numeric=['year','officialSqft','acres'].includes(name);
       if(numeric?!(Number.isFinite(value)&&value>0):
-         !(['title','address','author','modified'].includes(name)&&typeof value==='string'&&value.length<=160))
+         !(['title','label','address','author','modified'].includes(name)&&typeof value==='string'&&value.length<=(name==='label'?labelLength:160)))
         throw Error('Check blueprint field '+name+'.');
       if(name==='modified'&&(!/^\d{4}-\d\d-\d\d$/.test(value)||!Number.isFinite(Date.parse(value))))throw Error('Use YYYY-MM-DD.');
-      info[name]=value;
+      if(name!=='label')info[name]=value;
     }
     house={...house,blueprint:info};
+    if(options.facts.label!==undefined)house=withLabel(house,options.facts.label);
   }
   if(options.pack||options.placements)house=await furnishHouse(house,options.pack,options.placements);
   const route=walkHouse(house);

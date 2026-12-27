@@ -94,7 +94,9 @@ export function glbParts(buffer, material = 'walnut') {
       }
     }
     check(normals.every(Number.isFinite) && uv.every(x => Math.abs(x)<=10000), 'invalid normals or texture coordinates');
-    parts.push(['mesh',material,[positions,normals,uv,false]]);
+    // Short numbers make a small PuttyPNG. The viewer makes its own texture positions for this mesh.
+    const short=(list,step)=>list.map(v=>Math.round(v*step)/step+0);
+    parts.push(['mesh',material,[short(positions,1e4),short(normals,1e3),uv.map(()=>0),false]]);
   }
   function visit(index,parent,depth) {
     check(depth <= 64 && !seen.has(index), 'node cycle, repeated node or depth above 64');

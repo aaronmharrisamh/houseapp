@@ -13,17 +13,9 @@ function download(file, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-// Resolve the next house against the renderer's material catalogue before leaving the current one.
-export async function preflight(data, materials) {
-  // The native renderer has a different palette. Only construct the V001
-  // palette when the visitor actually opens a package.
-  if (!materials) {
-    const { makeMaterials } = await import('../../v001/materials.js');
-    materials = makeMaterials({});
-  }
-  const available = { ...materials };
-  for (const key of Object.keys(data.model.palette ?? {})) available[key] = { isMaterial: true };
-  checkMaterials(data, available);
+// Check the next house against the V001 finishes before leaving the current one.
+export async function preflight(data) {
+  checkMaterials(data);
   for (const [key, image] of Object.entries(data.assets)) {
     const jpg = new Image();
     jpg.src = 'data:image/jpeg;base64,' + image;
@@ -33,7 +25,7 @@ export async function preflight(data, materials) {
   }
 }
 
-export function installLibrary(tour, entry, materials) {
+export function installLibrary(tour, entry) {
   const { key, data } = entry;
   const storageKey = 'house.furniture.' + key;
   const rememberFurniture = show => {
@@ -65,12 +57,12 @@ export function installLibrary(tour, entry, materials) {
     async select(next) {
       if (next === key) return;
       const candidate = await openEntry(next);
-      if (candidate) await preflight(candidate, materials);
+      if (candidate) await preflight(candidate);
       navigate(next);
     },
     openFile: installShare(tour, entry, async file => {
       const {data:candidate,file:portable} = await houseTransfer(file);
-      await preflight(candidate, materials);
+      await preflight(candidate);
       const next = await remember(portable, candidate);
       navigate(next);
     }, async(...args)=>(await import('../../build/imports.js')).viewerInput(...args)),

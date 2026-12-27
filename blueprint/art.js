@@ -27,6 +27,15 @@ function label(c,s,x,y,width,size,color,weight=600,mono=false) {
   }
   c.fillText(s,x,y);
 }
+// The label is a green tag, so nobody reads it as a part of the address.
+function tag(c,s,y){
+  c.font='700 17px "Segoe UI", Arial, sans-serif';
+  const w=Math.min(280,c.measureText(s).width+32);
+  c.beginPath();c.roundRect(256-w/2,y-12.5,w,25,12.5);
+  c.fillStyle='#0c4a38';c.fill();
+  c.lineWidth=1.5;c.strokeStyle='#4ed58b';c.stroke();
+  label(c,s,256,y,w-24,17,'#a4ffbb',700);
+}
 function rule(c,x,y,X,Y,tint,width=1){
   c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);
   c.lineWidth=width;c.strokeStyle=tint;c.stroke();
@@ -88,14 +97,14 @@ function facts(c,t,house,records,meta,small,report){
   });
 }
 
-function houseViews(c,t,house,report,small,render){
+function houseViews(c,t,house,report,small,render,top){
   const diagram=lotDiagram(report.site,{x:397,y:151,w:87,h:94});
   const titleSize=small?17:15;
   for(const [i,v] of ['front','side'].entries()){
     render(v,21,122+82*i,84,53);
     label(c,v.toUpperCase(),63,185+82*i,90,titleSize,t.quiet,650);
   }
-  render('hero',108,119,diagram?281:377,170);
+  render('hero',108,top,diagram?281:377,289-top);
   if(diagram){
     function shape(poly,fill,line,width){
       c.beginPath();
@@ -161,8 +170,19 @@ export function drawBlueprint(canvas,{house,pack,records=[],meta={},packet,bits,
   if(!subtitle||subtitle===title)subtitle=house?(title==='House blueprint'?'PERSPECTIVE AND PLANS':'HOUSE BLUEPRINT'):'FURNITURE PACK';
   label(c,'Send this PNG to a friend!',256,30,404,30,t.accent,750);
   label(c,'Drop it in the viewer to open it.',256,54,410,18,white,550);
-  label(c,title,256,86,408,25,white,700);
-  label(c,subtitle,256,108,410,17,t.quiet,600);
+  const mark=house?clean(meta.label):'';
+  let top=119;
+  if(!mark){
+    label(c,title,256,86,408,25,white,700);
+    label(c,subtitle,256,108,410,17,t.quiet,600);
+  }else{
+    // Without an address, the tag takes the place of the second line.
+    const place=subtitle===clean(meta.address);
+    label(c,title,256,place?83:86,408,25,white,700);
+    if(place)label(c,subtitle,256,104,410,17,t.quiet,600);
+    tag(c,mark,place?128:114);
+    top=place?143:129;
+  }
 
   function render(view,x,y,w,h){
     c.save();
@@ -172,7 +192,7 @@ export function drawBlueprint(canvas,{house,pack,records=[],meta={},packet,bits,
     c.restore();
   }
   const report=house?analyzeHouse(house):undefined;
-  if(house)houseViews(c,t,house,report,small,render);
+  if(house)houseViews(c,t,house,report,small,render,top);
   else{
     render('hero',26,120,460,168);
     for(const [i,view] of ['plan','front','side'].entries()){

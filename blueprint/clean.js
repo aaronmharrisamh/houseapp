@@ -15,3 +15,27 @@ export function withoutMedia(value){
 export function cleanHouse(house){
   return {...withoutMedia(house),views:[],assets:{}};
 }
+
+// A package can hold positions with 17 digits. Keep 0.0001 ft, or 0.001 ft for
+// the scenery outside, which is a third of a millimeter. This changes the copy
+// from cleanHouse. A compiled script must keep the numbers of its draft.
+const round=(value,digits)=>Array.isArray(value)?value.map(v=>round(v,digits)):
+  typeof value==='number'?Math.round(value*10**digits)/10**digits+0:value;
+export function snapShapes(house){
+  if(house.studio)return house;
+  for(const group of house.groups){
+    const digits=group.kind==='outside'?3:4;
+    group.parts=group.parts.map(([kind,finish,args,move])=>{
+      // A transform that enlarges its shape also enlarges the rounding.
+      const scale=move?Math.max(...[0,4,8].map(i=>Math.hypot(...move.slice(i,i+3)))):1;
+      const extra=Math.max(0,Math.ceil(Math.log10(scale)-.31));
+      if(kind==='mesh'){
+        const [p,n,uv,mapped]=args;
+        // The viewer uses texture positions only for a mapped mesh.
+        args=[round(p,4+extra),round(n,3),mapped?round(uv,4):uv.map(()=>0),mapped];
+      }else args=round(args,digits+extra);
+      return [kind,finish,args,move&&move.map((v,i)=>round(v,i>11?4:6))];
+    });
+  }
+  return house;
+}
