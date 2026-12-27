@@ -63,6 +63,7 @@ footer{padding:15px 23px;border-top:1px solid var(--line);font-size:12px}
 .stage{position:relative;isolation:isolate;overflow:hidden;min-width:0;background:#e9e8de}
 #view{position:absolute;inset:0;cursor:grab;outline-offset:-4px}
 #view:active{cursor:grabbing}
+button.graphics-status{position:fixed;z-index:60;top:50%;left:50%;transform:translate(-50%,-50%);opacity:1;box-shadow:0 4px 24px #0003}
 .camera,.dock,.loading,.tip{position:absolute;background:#fffffff2;border-radius:10px;box-shadow:0 3px 16px #18241e1c;display:flex;align-items:center;padding:10px 15px;font-weight:600;font-size:14px;max-width:95%}
 .camera,.tip,.loading{pointer-events:none}
 .camera{left:24px;top:23px}

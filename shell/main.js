@@ -1,6 +1,7 @@
 import { visitMode } from '../blueprint/catalogue.js';
 import { locationLabel } from '../blueprint/metadata.js';
 import * as THREE from 'three';
+import { createDisplay } from '../build/renderer.js';
 import { installLibrary } from '../tour/controls/library.js';
 import { importScene } from '../tour/import-scene.js';
 import { picturesReady } from '../v001/materials.js';
@@ -32,7 +33,7 @@ import '../tour/shared/theme.js';
 import { EYE } from '../tour/navigation/walk.js';
 import { Controls } from '../tour/navigation/controls.js';
 import { FloorPlan } from '../tour/navigation/plan.js';
-import { makeLight, makeMirrors } from '../tour/lighting/light.js';
+import { makeLight, makeMirrors, restoreLight } from '../tour/lighting/light.js';
 import { makeVisibility } from '../tour/lighting/visible.js';
 import { simpleSurfaces } from '../tour/lighting/easy.js';
 import { Interface } from '../tour/controls/ui.js';
@@ -49,16 +50,8 @@ export async function start(entry) {
   await loadScans();
   loading.stage('graphics');
   const canvas = document.getElementById('view');
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: options.has('webgl'), requiredLimits: { maxStorageBuffersPerShaderStage: 8, maxStorageBufferBindingSize: 134217728 } });
-  await renderer.init();
-  // The house needs about 2 GB of graphics memory. When a person leaves the page or loads it again, the browser keeps
-  // that memory for a while. So the page gives it back at once.
-  addEventListener('pagehide', e => {
-    if (e.persisted) return;
-    renderer.setAnimationLoop(null);
-    const { device, gl } = renderer.backend;
-    if (device) device.destroy(); else gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  });
+  const display = await createDisplay(canvas);
+  let renderer = display.renderer;
 
   loading.stage('structure');
   await loading.paint();
@@ -114,7 +107,7 @@ export async function start(entry) {
   let preferred = options.get('quality');
   try { if (!validMode(preferred) && !calm) preferred = localStorage.getItem(modeKey); } catch { /* storage blocked */ }
   let level = validMode(preferred) ? preferred : compact.matches ? 'auto' : 'sd';
-  let width, height, baseRatio;
+  let width, height, baseRatio, density;
   const surfaces = simpleSurfaces(renderer,scene,camera,light,failed => {
     if (failed && level === 'sd') configure();
     else budget.gap();
@@ -122,9 +115,10 @@ export async function start(entry) {
   const applyResolution = ({ sceneScale, shadowScale, simple = false }) => {
     // Changing only contact shadows must not clear the main canvas.
     const ratio = baseRatio * sceneScale;
-    if (width !== resolution.width || height !== resolution.height || ratio !== renderer.getPixelRatio())
+    if (width !== resolution.width || height !== resolution.height || ratio !== renderer.getPixelRatio() ||
+        canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio))
       renderer.setDrawingBufferSize(width, height, ratio);
-    Object.assign(resolution, { width, height, sceneScale, shadowScale });
+    Object.assign(resolution, { width, height, sceneScale, shadowScale, simple });
     light.setContact(shadowScale);
     surfaces.request(level === 'sd' && simple);
     page.dataset.quality = shadowScale ? level : 'low';
@@ -152,14 +146,14 @@ export async function start(entry) {
     try { if (!calm) localStorage.setItem(modeKey, level); } catch { /* storage blocked */ }
   };
   const resize = () => {
-    width = Math.max(1, canvas.clientWidth);
-    height = Math.max(1, canvas.clientHeight);
+    if (!canvas.clientWidth || !canvas.clientHeight) return;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    density = devicePixelRatio;
     configure();
     controls.fit(width / height);
     if (window.tour?.ui?.photo) tour.ui.placePhoto();
   };
-  document.addEventListener('visibilitychange', () => budget.gap());
-  new ResizeObserver(resize).observe(canvas);
   resize();
 
   // Hides or shows all the furniture. A person can walk through a place that is empty.
@@ -249,7 +243,27 @@ export async function start(entry) {
   // tour.shutter is a function that gets the next picture, for a photo. three.js draws the rooms only one time for each
   // refresh of the screen, so the photo must come from this loop.
   let last = performance.now(), still = 0, state = '';
-  renderer.setAnimationLoop(now => {
+  function resume(now) {
+    // The compositor can discard a stationary frame without a resize.
+    state = '';
+    still = 0;
+    last = now - 16;
+    profiler.gap();
+    budget.gap();
+    if (width !== canvas.clientWidth || height !== canvas.clientHeight || density !== devicePixelRatio) resize();
+    else applyResolution(resolution);
+  }
+  function restore(next) {
+    renderer = tour.renderer = next;
+    tour.ui.pack.thumbs.renderer = next;
+    profiler.resetTimers();
+    restoreLight(next, scene, camera, light);
+    surfaces.restore(next);
+    // The replacement renderer starts with its own viewport and pixel ratio.
+    resolution.width = undefined;
+    resize();
+  }
+  function frame(now) {
     const seconds = (now - last) / 1000;
     if (tour.hold || tour.changing) { profiler.gap(); budget.gap(); return; }
     if (seconds < 0.011) return;
@@ -278,7 +292,7 @@ export async function start(entry) {
     if (tour.shutter) { tour.shutter(createImageBitmap(canvas)); tour.shutter = null; }
     meter?.mark('Photo capture');
     if (meter) { meter.finish(); meter = null; }
-  });
+  }
   tour.scare = new Scare(tour, visitMode(location.search));                   // before the interface, because Esc ends a scare first
   tour.ui = new Interface(tour);
   tour.library = installLibrary(tour, entry);
@@ -331,6 +345,7 @@ export async function start(entry) {
   const kept = tour.history.kept();
   if (kept) try { await tour.history.restore(kept); } catch (e) { console.warn(`The changes of the last visit cannot be opened: ${e.message}`); }
   window.tour = tour;
+  display.start({ frame, resume, restore });
   loading.stage('preview');
   await warmUp(tour, mirrors, scene);
   scene.remove(samples);

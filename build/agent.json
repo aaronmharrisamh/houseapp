@@ -87,6 +87,6 @@
     "node Preview.mjs home.house.gz review.png --inspect"
   ],
   "output": "House Studio PuttyPNG when possible. Otherwise return plain JSON for Script. Optional compiled viewer export in V001 gzip. Use fresh output paths. Never include source photos.",
-  "softwareVersion": "0.7.2",
-  "workspace": "./AaronsHouseViewer-0.7.2-AI-V002-2026-12-27.zip"
+  "softwareVersion": "0.7.3",
+  "workspace": "./AaronsHouseViewer-0.7.3-AI-V002-2026-12-27.zip"
 }

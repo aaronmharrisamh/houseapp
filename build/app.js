@@ -325,6 +325,10 @@ export async function init(initial) {
     if(quality!=='final' || page.dataset.refining==='true')return;
     page.dataset.settled=String(settled);
     $('detail').textContent=(settled?'Indirect light · ':'Refining light · ')+samples+' samples';
+  },()=>{
+    // A preview still compiling on the lost device cannot serve this request.
+    pending=null;
+    restoreQuality();
   });
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick=()=>tab(b.dataset.tab);
   setupTransfers({task,download,load,status,furnished:()=>furniture,snapshot:()=>{current();return source;}});

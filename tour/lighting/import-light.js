@@ -5,12 +5,17 @@ import { sky } from '../../v001/textures.js';
 import { toWorld } from '../shared/kit.js';
 import { Tracer } from './tracer.js';
 
-export function packageLighting(renderer, scene, house, { fixed, furniture }) {
-  scene.background = sky();
+export function roomEnvironment(renderer) {
   const room = new RoomEnvironment(), maker = new THREE.PMREMGenerator(renderer);
-  scene.environment = maker.fromScene(room, .03).texture;
+  const texture = maker.fromScene(room, .03).texture;
   room.dispose();
   maker.dispose();
+  return texture;
+}
+
+export function packageLighting(renderer, scene, house, { fixed, furniture }) {
+  scene.background = sky();
+  scene.environment = roomEnvironment(renderer);
   scene.environmentIntensity = .38;
   scene.add(new THREE.AmbientLight(0xfffdfa, 1.34));
   for (const [x, y, z, power, color] of [[.3, 1, .35, .6, 0xf2f6ff], [-.8, -.5, .75, .42, 0xfffaf2]]) {

@@ -26,6 +26,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0e12; col
 [hidden] { display: none !important; }
 #view { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
 #view.measuring { cursor: crosshair !important; }
+button.graphics-status { position: fixed; z-index: 60; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 12px 20px; border-radius: 24px; background: var(--accent); color: var(--accent-ink); font-weight: 600; box-shadow: 0 4px 24px #0003; }
 
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .icon .fill { fill: currentColor; stroke: none; }

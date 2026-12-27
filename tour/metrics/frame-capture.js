@@ -53,6 +53,15 @@ export class FrameCapture {
 
   gap() { this.previous = null; }
 
+  resetTimers() {
+    this.gap();
+    this.epoch++;
+    this.timer = this.sectionTimer = this.pending = this.sectionName = null;
+    this.unsupported = this.timing = false;
+    this.sections.length = 0;
+    this.nextQuery = 0;
+  }
+
   record(on, clear = false) {
     this.gap();
     this.routes = [];
@@ -138,7 +147,9 @@ export class FrameCapture {
       const context = profiling ? this.context : null;
       const { epoch, budgetRevision } = this;
       const contact = this.tour.light.contact;
-      this.pending = Promise.all([this.timer.end(), ...this.sections]).then(([result, ...parts]) => {
+      const timer = this.timer;
+      this.pending = Promise.all([timer.end(), ...this.sections]).then(([result, ...parts]) => {
+        if (timer !== this.timer) return;
         // The whole span includes waits between submissions. Only complete
         // passes enter the budget. It uses intervals if timestamps fail.
         const total = passTime(parts, contact);
@@ -151,7 +162,9 @@ export class FrameCapture {
           if (Number.isFinite(ms) && ms > 0) context.gpuStages[name] = (context.gpuStages[name] ?? 0) + ms;
         }
         this.revision++;
-      }, () => { this.unsupported = true; }).finally(() => { this.pending = null; });
+      }, () => { if (timer === this.timer) this.unsupported = true; }).finally(() => {
+        if (timer === this.timer) this.pending = null;
+      });
     }
     // Keep profiler bookkeeping out of the photo and quality timings.
     if (profiling) this.boundary = performance.now();

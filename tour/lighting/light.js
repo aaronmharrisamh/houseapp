@@ -4,19 +4,33 @@ import { Fn, If, abs, builtinAOContext, cameraProjectionMatrixInverse, context, 
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { packageLighting } from './import-light.js';
+import { packageLighting, roomEnvironment } from './import-light.js';
 import { outOf } from '../navigation/items.js';
 import { FOOT, toWorld } from '../shared/kit.js';
 
-export function makeLight(renderer, scene, camera, house, parts) {
+function configure(renderer) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+}
 
+export function makeLight(renderer, scene, camera, house, parts) {
+  configure(renderer);
   return renderPasses(renderer, scene, camera, packageLighting(renderer, scene, house, parts));
 }
 
-function renderPasses(renderer, scene, camera, { sun, tracer, windows }) {
+// Keep the CPU picking trees, scene lights and exposure uniform that the
+// other controls use. The environment and passes belong to the lost device.
+export function restoreLight(renderer, scene, camera, light) {
+  configure(renderer);
+  scene.environment = roomEnvironment(renderer);
+  light.sun.shadow.map = null;
+  light.shadows();
+  renderPasses(renderer, scene, camera, light);
+}
+
+function renderPasses(renderer, scene, camera, light) {
+  const { sun } = light;
   // The page draws depth and normals first. From them it makes the soft dark lines where surfaces meet.
   const shape = pass(scene, camera);
   shape.transparent = false;
@@ -76,7 +90,7 @@ function renderPasses(renderer, scene, camera, { sun, tracer, windows }) {
     return out;
   })().toVar();
 
-  const gain = uniform(new THREE.Color(1, 1, 1)), pipeline = new THREE.RenderPipeline(renderer), plainPipeline = new THREE.RenderPipeline(renderer);
+  const gain = light.gain ?? uniform(new THREE.Color(1, 1, 1)), pipeline = new THREE.RenderPipeline(renderer), plainPipeline = new THREE.RenderPipeline(renderer);
   // Bright windows and lamps glow a little, as in a lens. A pixel can be much brighter than the screen, so the glow has a limit.
   const seen = full.rgb.mul(gain).toVar(), glow = bloom(vec4(seen.min(4), 1), 0.12, 0.55, 1.05);
   glow.resolutionScale = 0.5;
@@ -142,7 +156,7 @@ function renderPasses(renderer, scene, camera, { sun, tracer, windows }) {
   // Without the effects, these three passes do nothing.
   const passes = [shape, contact, smooth].map(node => [node, node.updateBefore]);
 
-  const light = { drawThumbnail, sun, shape, windows, full, tracer, gain, contact: true, shadows: () => { sun.shadow.needsUpdate = true; } };
+  Object.assign(light, { drawThumbnail, shape, full, gain, contact: true, shadows: () => { sun.shadow.needsUpdate = true; } });
   light.mood = (colorless, dim, time = 0, beat = 0, options = {}) => {
     gray.value = colorless; dark.value = dim;
     motion.value = options.motion ?? 0;

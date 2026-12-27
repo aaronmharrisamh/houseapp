@@ -9,6 +9,7 @@ import { addSillColliders } from '../layout/walls.js';
 import { buildComponents } from '../v001/components.js';
 import { EYE, Walker } from '../v001/walk.js';
 import {createWorld} from './world.js';
+import {createDisplay} from './renderer.js';
 
 const rad = Math.PI / 180;
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
@@ -88,20 +89,26 @@ function buildItem(data,item,palette) {
   return {...parts,colliders};
 }
 
-export async function createScene(canvas,onMove = () => {},onLighting = () => {}) {
-  const forceWebGL = new URLSearchParams(location.search).has('webgl');
-  const renderer = new THREE.WebGPURenderer({canvas, antialias:true, forceWebGL,requiredLimits:{maxStorageBuffersPerShaderStage:8,maxStorageBufferBindingSize:134217728}});
-  await renderer.init();
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+export async function createScene(canvas,onMove = () => {},onLighting = () => {},onRestore = () => {}) {
+  const display = await createDisplay(canvas);
+  function configure(renderer) {
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+  }
+  let renderer = display.renderer;
+  configure(renderer);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62,1,.035,500);
   const sun = lighting(scene);
   const controls = {yaw:0,pitch:0,eye:EYE,fov:62};
   let house, walker, doors=[], groups=[], movable=[], active, shown=true;
   let stats = {built:0,reused:0};
   let world, version=0, loaded, waiting=Promise.resolve();
-  const draw = () => world ? world.draw() : renderer.render(scene,camera);
+  const draw = () => {
+    if (display.lost) return;
+    if (world) world.draw();
+    else renderer.render(scene,camera);
+  };
   const fidelity = () => world?.stats??{quality:'draft',samples:0,settled:true};
   function cancel(){
     version++;
@@ -143,7 +150,6 @@ export async function createScene(canvas,onMove = () => {},onLighting = () => {}
     camera.updateProjectionMatrix();
     if (house) draw();
   }
-  new ResizeObserver(resize).observe(canvas);
   resize();
 
   function pose() {
@@ -313,7 +319,7 @@ export async function createScene(canvas,onMove = () => {},onLighting = () => {}
     route = target ? walker.route([walker.x,walker.y,walker.z],target)?.slice(1) ?? [] : [];
   });
   let previous = performance.now();
-  renderer.setAnimationLoop(now => {
+  function frame(now) {
     const dt = clamp((now-previous)*.001,0,.08);
     previous = now;
     if (!walker) return;
@@ -337,6 +343,20 @@ export async function createScene(canvas,onMove = () => {},onLighting = () => {}
       controls.eye = walker.z+EYE;
       pose();
     }
+  }
+  display.start({
+    frame,
+    resume(now) { previous = now; resize(); },
+    restore(next) {
+      // Keep the editable draft, camera and undo history. Only the detailed
+      // preview and its lighting probes have to be built again.
+      cancel();
+      renderer = next;
+      configure(next);
+      sun.shadow.map = null;
+      sun.shadow.needsUpdate = true;
+      if (loaded) onRestore();
+    }
   });
-  return {load,draw,look,go,furniture,quality,fidelity,settled,get scene(){return world?.scene??scene;},camera,renderer,controls,get stats(){return stats;},get house(){return house;},get walker(){return walker;}};
+  return {load,draw,look,go,furniture,quality,fidelity,settled,get scene(){return world?.scene??scene;},camera,get renderer(){return renderer;},controls,get stats(){return stats;},get house(){return house;},get walker(){return walker;}};
 }

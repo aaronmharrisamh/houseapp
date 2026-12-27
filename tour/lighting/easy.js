@@ -30,7 +30,9 @@ export function simpleSurfaces(renderer, scene, camera, light, changed) {
   const copies = new WeakMap();
   const ambient = scene.children.find(o=>o.isAmbientLight);
   let wanted = false, prepared = false;
-  const state = {active:false, failed:false, pending:null, request, draw};
+  const state = {active:false, failed:false, pending:null, request, draw,
+    restore(next) { renderer = next; }
+  };
   function material(source) {
     let entry = copies.get(source);
     if (!entry) {
