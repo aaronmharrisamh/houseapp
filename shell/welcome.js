@@ -29,7 +29,7 @@ function recentCard(card) {
   return button;
 }
 
-function pasteMenu(home, on, action) {
+function pasteMenu(home, on) {
   const menu = home.querySelector('.home-menu'), item = menu.querySelector('button');
   item.querySelector('kbd').textContent = pasteShortcut;
   let previous;
@@ -50,7 +50,7 @@ function pasteMenu(home, on, action) {
     menu.style.top = Math.max(8, Math.min(e.clientY, innerHeight - menu.offsetHeight - 8)) + 'px';
     item.focus({ preventScroll: true });
   });
-  on(item, 'click', () => { dismiss(); action(); });
+  on(item, 'click', dismiss);
   on(menu, 'keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); dismiss(); }
   });
@@ -65,7 +65,7 @@ function pasteMenu(home, on, action) {
 
 export async function welcome(home, open) {
   const find = selector => home.querySelector(selector);
-  const file = find('#welcome-file'), drop = find('[data-home=file]'), message = find('#welcome-status');
+  const file = find('#welcome-file'), message = find('#welcome-status');
   const listeners = new AbortController();
   const on = (target, event, handler, capture = false) => target.addEventListener(event, handler, { signal: listeners.signal, capture });
   let busy = false;
@@ -107,12 +107,13 @@ export async function welcome(home, open) {
     show:pack=>showShare({pack},callbacks),
     report:text=>{ message.textContent=text; }
   };
-  pasteMenu(home, on, () => check(() => paste({ ...callbacks, open: openHouse })));
+  pasteMenu(home, on);
   listen(window,callbacks,listeners.signal);
   on(home, 'click', e => {
     if (busy) { e.preventDefault(); return; }
     const button = e.target.closest('button');
-    if (button === drop) file.click();
+    if (button?.dataset.home === 'file') file.click();
+    if (button?.dataset.home === 'paste') check(() => paste({ ...callbacks, open: openHouse }));
     if (button?.dataset.home === 'demo') choose(demoHome.key);
     if (button?.dataset.recent) choose(button.dataset.recent);
   });

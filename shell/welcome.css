@@ -11,7 +11,7 @@
 #welcome :is(button, a, [tabindex]):focus-visible { outline: 3px solid #238cff; outline-offset: 2px; }
 #welcome button { appearance: none; padding: 0; background: none; border: none; }
 #welcome :is(h1, h2, p) { margin: 0; }
-#welcome button svg:not(.house-tile svg), .home-editor svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#welcome button svg:not(.house-tile svg), .home-upload, .home-editor svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .home-sky { position: fixed; inset: -3%; z-index: -1; pointer-events: none; opacity: .68; filter: blur(.85px); }
 .home-sky svg { display: block; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: no-preference) {
@@ -29,18 +29,32 @@
 #welcome h1 { margin-top: 14px; font-size: clamp(24px,3.4vw,31px); font-weight: 650; line-height: 1.22; letter-spacing: -.045em; }
 #welcome .home-version { margin: 5px 0 26px; font-weight: 500; font-size: 13px; color: var(--muted); }
 #welcome .home-drop {
+  position: relative; container-type: inline-size; padding: 16px 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   background: #eaf4ffa6; border: 1.5px dashed #70a6e6; border-radius: 20px; min-height: 187px; width: 100%;
   transition: border-color .18s, background .18s;
 }
-.home-drop svg { width: 30px; height: 30px; color: var(--blue); margin-bottom: 7px; }
+.home-upload { width: 30px; height: 30px; color: var(--blue); margin-bottom: 7px; }
 #welcome .home-drop strong { font-size: 16px; font-weight: 600; }
-#welcome .home-drop span { color: var(--muted); font-size: 13px; }
+#welcome .home-drop > span { color: var(--muted); font-size: 13px; }
 @media (pointer: coarse) { .home-drop .home-pointer { display: none; } }
-#welcome .home-drop b {
-  line-height: 35px; padding: 0 25px; border-radius: 18px; font-weight: 600; color: white;
-  background: linear-gradient(#1384ff,#0668dc); margin-top: 11px; box-shadow: inset 0 1px 0 #fff5,0 3px 7px #177bea40;
+.home-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 9px; margin-top: 11px; }
+#welcome .home-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 39px; padding: 0 15px; border-radius: 22px; font-size: 14px; font-weight: 600;
+  color: white; background: linear-gradient(#1384ff,#0668dc); box-shadow: inset 0 1px 0 #fff5,0 3px 7px #177bea40;
 }
+.home-actions svg { width: 18px; height: 18px; }
+/* Keep the entire drop area clickable, with Paste above the file target. */
+.home-actions [data-home=file]::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+#welcome .home-actions [data-home=paste] {
+  position: relative; color: #075dbf; background: #fff;
+  box-shadow: inset 0 0 0 1px #b4cff0,0 2px 5px #1c558916;
+}
+#welcome .home-actions [data-home=paste]:hover { background: #f4f9ff; box-shadow: inset 0 0 0 1px var(--blue); }
+#welcome .home-actions button:active { opacity: .82; }
+@container (max-width: 330px) { .home-actions span span { display: none; } }
+@media (pointer: coarse) { #welcome .home-actions button { min-height: 44px; } }
 #welcome .home-drop:hover, #welcome.receiving .home-drop { border-color: var(--blue); background: #daebff; }
 #welcome.receiving .home-drop { outline: 4px solid #1288ff59; }
 .home-menu {
