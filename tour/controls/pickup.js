@@ -1,53 +1,14 @@
-import * as THREE from 'three';
-import { vec3 } from 'three/tsl';
 import { FOOT } from '../shared/kit.js';
 import { editable, showOriginal } from '../navigation/installed.js';
-import { EYE_ONLY } from '../navigation/marker.js';
 import { boxOf, furnitureStep } from '../navigation/move.js';
 import { Intersections } from '../navigation/overlap.js';
 import { icon } from '../shared/icons.js';
 import { sound } from '../shared/sound.js';
 
-const LIFT = .16, RAD = Math.PI/180;
+const LIFT = .16;
 const clamp = (v,min,max) => Math.max(min,Math.min(v,max));
 const ease = t => t*t*(3-2*t);
 const directions = [['Move left',-1,0],['Move right',1,0],['Move away',0,1],['Move closer',0,-1]];
-
-// Solid arrows on an object-aligned plane. Draw them on the camera's
-// control layer and project each mesh center to its transparent touch target.
-function makeArrows(tour) {
-  const root = new THREE.Group();
-  const solid = (rgb) => {
-    const mat = new THREE.MeshBasicNodeMaterial({transparent:true,depthWrite:false,depthTest:false,side:THREE.DoubleSide});
-    mat.colorNode = vec3(...rgb).div(tour.light.gain);
-    mat.userData.noShadow = true;
-    return mat;
-  };
-  const arrow = new THREE.Shape();
-  arrow.moveTo(-9,-22);
-  for (const [x,y] of [[9,-22],[9,-1],[22,-1],[0,24],[-22,-1],[-9,-1]]) arrow.lineTo(x,y);
-  arrow.closePath();
-  const body = new THREE.ExtrudeGeometry(arrow,{depth:5,bevelEnabled:true,bevelSize:1,bevelThickness:1,bevelSegments:2});
-  const face = new THREE.ShapeGeometry(arrow);
-  const side = solid([.006,.06,.22]), rim = solid([1,1,1]), blue = solid([.003,.29,1]), teal = solid([.002,.44,.39]);
-  for (const [,x,y] of directions) {
-    const group = new THREE.Group();
-    group.rotation.z = Math.atan2(-x,y);
-    const layer = (geo,material,scale,z,order) => {
-      const mesh = new THREE.Mesh(geo,material);
-      mesh.scale.setScalar(scale);
-      mesh.position.z = z;
-      mesh.layers.set(EYE_ONLY);
-      mesh.renderOrder = order;
-      group.add(mesh);
-    };
-    layer(body,side,1,0,1001);
-    layer(face,rim,1.04,6,1002);
-    layer(face,x ? blue : teal,.81,6.1,1003);
-    root.add(group);
-  }
-  return root;
-}
 
 export class Pickup {
   constructor(mobile) {
@@ -70,10 +31,11 @@ export class Pickup {
     this.box.append(this.axes);
     this.keys = [...directions,['Rotate',0,0]].map(([title,x,y])=>{
       const rotate = !x && !y;
-      const b = this.button(title,rotate ? 'turnPiece' : null,e=>{
+      const b = this.button(title,rotate ? 'turnPiece' : 'stepArrow',e=>{
         if (!e.detail) this.move(x,y);
       });
       b.className = rotate ? 'turn' : 'direction';
+      if (!rotate) b.style.setProperty('--arrow', Math.atan2(x,y)+'rad');
       b.onpointerdown = e => {
         if (e.button || this.press || !this.active) return;
         b.setPointerCapture(e.pointerId);
@@ -128,7 +90,6 @@ export class Pickup {
       b.classList.toggle('half',half);
       b.setAttribute('aria-label',b.title+', '+(i===4 ? (half?'22.5 degrees':'45 degrees') : (half?'half step':'full step')));
     });
-    this.sizeChange = {from:this.arrowSize ?? 1,to:this.halfStep ? .68 : 1,start:performance.now()};
   }
 
   button(title,sign,onclick) {
@@ -155,6 +116,9 @@ export class Pickup {
       showOriginal(this.source,true,true);
     }
     this.clearGain?.();
+    ui.clearAction();
+    ui.mobile.stop();
+    this.liftedAt = performance.now();
     this.receipt?.();
     this.dockLeft = undefined;
     ui.choose(null);
@@ -162,9 +126,6 @@ export class Pickup {
     hold.manual = hold.started = true;
     this.mask ??= new Intersections();
     this.mask.attach(tour.scene, hold.family);
-    this.arrows ??= makeArrows(tour);
-    tour.scene.add(this.arrows);
-    this.arrowSize = 1;
     this.halfStep = this.halfTurn = false;
     this.syncSteps();
     this.box.hidden = false;
@@ -180,13 +141,14 @@ export class Pickup {
     return true;
   }
 
-  lift() {
+  lift(height = LIFT) {
     const {items,walker} = this.tour;
     for (const i of this.active.family) {
-      i.group.position.y = (i.at[2]+LIFT)*FOOT;
+      i.group.position.y = (i.at[2]+height)*FOOT;
       i.group.updateMatrixWorld(true);
     }
-    this.mask.update(this.active,walker,LIFT);
+    this.height = height;
+    this.mask.update(this.active,walker,height);
     items.moves = (items.moves ?? 0)+1;
   }
 
@@ -224,20 +186,16 @@ export class Pickup {
         items.move(item,pose.at,pose.turn);
         this.lift();
       }
-    }
-    if (this.sizeChange) {
-      const {start,from,to} = this.sizeChange;
-      const f = this.reduced.matches ? 1 : clamp((now-start)/200,0,1);
-      this.arrowSize = from+(to-from)*ease(f);
-      items.moves = (items.moves ?? 0)+1;
-      if (f===1) this.sizeChange = null;
+    } else {
+      // Change only the rendered height. The constraints and saved pose stay on the support.
+      const height = LIFT + (this.reduced.matches ? 0 : .045*Math.sin((now-this.liftedAt)*Math.PI/1150));
+      if (height !== this.height) this.lift(height);
     }
     const {x,y} = boxOf(item,item.at,item.turn);
     const [lo,hi] = item.shape.box.z;
     const center = toWorld(x,y,item.at[2]+LIFT+lo+(hi-lo)*.36);
     const depth = -center.clone().applyMatrix4(camera.matrixWorldInverse).z;
-    this.arrows.visible = depth>.05;
-    this.axes.hidden = !this.arrows.visible;
+    this.axes.hidden = depth <= .05;
     if (this.axes.hidden) return;
     const p = center.project(camera), w = innerWidth, h = innerHeight;
     // Pick the less crowded side once. Crossing the center of the screen
@@ -247,27 +205,9 @@ export class Pickup {
     const cy = clamp((1-p.y)*h/2,Math.min(276,h*.57),h-128);
     this.dock.style.left = (cx+(this.dockLeft ? -142 : 142))+'px';
     this.dock.style.top = cy+'px';
-    // Keep the targets thumb-sized at any distance. Tilt the local plane
-    // toward the eye near the horizon so two opposite arrows never coincide.
-    const unit = 2*depth/(h*camera.projectionMatrix.elements[5]);
-    const root = this.arrows;
-    root.position.set((cx-w/2)*unit,(h/2-cy)*unit,-depth).applyMatrix4(camera.matrixWorld);
-    root.scale.setScalar(unit);
-    root.quaternion.copy(camera.quaternion);
-    const tilt = .66/(1+Math.hypot(cx-w/2,cy-h/2)*unit/depth);
-    root.rotateX(-clamp((90+controls.pitch)*RAD,.08,tilt));
-    root.rotateZ((item.turn+controls.yaw)*RAD);
-    for (let i=0; i<directions.length; i++) {
-      const [,dx,dy] = directions[i], arrow = root.children[i];
-      const length = 47+this.arrowSize*24;
-      arrow.position.set(dx*length,dy*length,0);
-      arrow.scale.set(this.arrowSize,this.arrowSize**1.4,this.arrowSize);
-    }
-    root.updateMatrixWorld(true);
-    for (const [i,b] of this.keys.entries()) {
-      const v = (root.children[i] ?? root).getWorldPosition(new THREE.Vector3()).project(camera);
-      b.style.transform = 'translate('+Math.round((1+v.x)*w/2)+'px,'+Math.round((1-v.y)*h/2)+'px)';
-    }
+    // Keep the circles on the furniture axes as the item or the camera turns.
+    this.axes.style.transform = 'translate('+Math.round(cx)+'px,'+Math.round(cy)+'px)';
+    this.axes.style.setProperty('--heading', (item.turn+controls.yaw)+'deg');
   }
 
   store() {
@@ -350,7 +290,6 @@ export class Pickup {
     }
     this.motion = null;
     this.halfStep = this.halfTurn = false;
-    this.arrows.removeFromParent();
     const change = mover.drop(cancel);
     this.notice?.();
     this.dismissTips?.();

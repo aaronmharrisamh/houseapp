@@ -1,5 +1,7 @@
 // The controls panel, the guided tour, the measure tool, the listing photos and the facts of each room.
 // "photo" in this file is a photo of the listing. The photos that a person takes are in album.js.
+import { Box3, Vector3 } from 'three';
+import { editable, showOriginal } from '../navigation/installed.js';
 import { Album } from './album.js';
 import { Corner, setFull } from './corner.js';
 import { Guide, Lens } from './guide.js';
@@ -82,13 +84,19 @@ export class Interface {
     $('tour-pause').onclick = () => this.pause(!this.paused);
     $('tour-end').onclick = () => this.endTour();
     controls.onUser = () => { if (this.touring && !this.paused) this.pause(true); };
-    controls.busy = () => this.welcoming || this.mobile?.busy || this.top.at !== null || this.menu.open || this.album.open || this.pack.open || this.photo;
+    controls.busy = () => this.welcoming || this.mobile?.busy || this.top.at !== null || this.top.settings.open || this.menu.open || this.album.open || this.pack.open || this.photo;
     controls.onArrive = () => { if (this.touring && this.state === 'walk') this.arrive(); };
+
+    this.actionButton = Object.assign(document.createElement('button'), { id:'object-action', type:'button', hidden:true });
+    this.actionButton.append(icon('action'));
+    this.actionButton.onclick = () => this.useAction();
+    document.body.append(this.actionButton);
 
     // Measure
     this.measure = new Measurements(this);
     $('measure-end').onclick = () => this.setMeasure(false);
     controls.onClick = async (e, grab) => {
+      this.clearAction();
       const pickup = this.mobile?.pickup;
       if (pickup?.active) {
         if (!pickup.active.family.has(controls.pick(e)?.item)) pickup.end();
@@ -103,10 +111,11 @@ export class Interface {
         }
         return this.pack.put();
       }
-      if (grab) { sound('tap'); return this.click(grab.item); }
-      this.choose(null);
-      this.point();
-      if (this.thing) return this.operate(this.thing);
+      const hit = controls.pick(e, { glass: !tour.toolbox.moving });
+      const door = tour.scare.doorBelow ?? hit?.door;
+      this.choose(grab?.item ?? null);
+      if (door) return this.operate(door);
+      if (this.offerAction(hit) || grab) return;
       if (await controls.goBelow(e)) { sound('go'); this.guide.update(); }
     };
     controls.onPress = e => this.mobile?.active && e.pointerType === 'touch' ? null : this.press(e);
@@ -121,6 +130,7 @@ export class Interface {
     $('photo-next').onclick = () => this.stepPhoto(1);
 
     addEventListener('keydown', e => {
+      if (this.action && e.key === 'Escape') return this.clearAction();
       if (this.mobile?.pickup.active && e.key === 'Escape') return this.mobile.pickup.end(true);
       if (tour.mover.hold && (e.code === 'KeyQ' || e.code === 'KeyE')) return tour.mover.turn(e.code === 'KeyQ' ? 15 : -15);
       if (e.key !== 'Escape') return;
@@ -161,7 +171,7 @@ export class Interface {
   // The left button on a piece of furniture with the Move tool: a drag slides it, and a click chooses it.
   press() {
     const { controls, mover, tour } = { ...this.tour, tour: this.tour };
-    if (!tour.toolbox.moving || this.measuring || this.photo || this.pack.hand) return null;
+    if (this.mobile?.pickup.active || !tour.toolbox.moving || this.measuring || this.photo || this.pack.hand) return null;
     const hit = controls.pick();
     if (!hit?.item) return null;
     const grab = { item: hit.item, started: false, drag: e => {
@@ -192,8 +202,70 @@ export class Interface {
     this.onChange?.();
     return true;
   }
-  click(item) { this.choose(item); if (item.kind.moves) this.operate(item); }
-  // A click opens or closes a door. A thing with parts that move, for example a shutter, goes to its next position.
+  // Anchor the icon in the scene. Only the button operates the furniture.
+  offerAction(hit) {
+    const target = hit?.item ?? hit?.piece;
+    if (!target || this.touring || this.photo) return false;
+    const parts = this.tour.furnitureActions?.get(target.group);
+    const bounds = new Box3();
+    const part = parts?.find(p => bounds.setFromObject(p.mesh).distanceToPoint(hit.point) < .01);
+    if (!part && !target.kind.moves) return false;
+    const anchor = bounds.setFromObject(part?.mesh ?? target.group).getCenter(new Vector3());
+    if (this.tour.controls.mouseLocked) this.tour.controls.lock(false);
+    this.action = { target, part, anchor, contact:hit.point, tool:this.tour.toolbox.now };
+    this.actionButton.title = part ? 'Toggle '+part.label : nextOf(target)[0];
+    this.actionButton.setAttribute('aria-label', this.actionButton.title);
+    this.positionAction();
+    sound('tap');
+    return true;
+  }
+
+  positionAction() {
+    if (!this.action) return;
+    const { target, anchor, contact, tool } = this.action;
+    const { controls, items, mover, camera, toolbox } = this.tour;
+    if (controls.busy() || controls.locked || this.touring || this.measuring || tool !== toolbox.now ||
+        mover.hold || items.hidden || target.gone || target.removed || document.querySelector('dialog[open]')) return this.clearAction();
+    // Fall back to the contact point for an open frame or a partly hidden
+    // object. Never show a command through a wall.
+    for (const point of [anchor, contact]) {
+      const p = point.clone().project(camera);
+      const x = (1+p.x)*innerWidth/2, y = (1-p.y)*innerHeight/2;
+      if (p.z < -1 || p.z > 1 || x < 25 || y < 25 || x > innerWidth-25 || y > innerHeight-25) continue;
+      const hit = controls.pick({x,y}, {glass:!toolbox.moving});
+      if ((hit?.item ?? hit?.piece) !== target) continue;
+      this.actionButton.style.transform = 'translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
+      this.actionButton.hidden = false;
+      return;
+    }
+    this.clearAction();
+  }
+
+  clearAction() {
+    this.action = null;
+    this.actionButton.hidden = true;
+  }
+
+  useAction() {
+    this.positionAction();
+    if (!this.action) return;
+    const { target, part } = this.action;
+    this.clearAction();
+    if (part) {
+      part.toggle();
+      this.tour.light.shadows();
+      sound('open');
+      return;
+    }
+    // Convert an installed design on use. Keep its original group for undo.
+    let item = target;
+    if (target.source) {
+      item = this.tour.items.add(editable(this.tour,target),true);
+      showOriginal(target,true,true);
+    }
+    this.operate(item);
+  }
+
   operate(thing) {
     if (this.touring) return;
     this.pointKey = '';
@@ -210,13 +282,13 @@ export class Interface {
 
   // The line above the hotbar: the name and the size of a piece, and what a person can do with it.
   hintFor() {
-    if (this.menu.open || this.mobile?.pickup.active) return null;                 // the menu has the name and the size
+    if (this.action || this.menu.open || this.mobile?.pickup.active) return null;                 // the menu has the name and the size
     const { mover, controls } = this.tour, { hand } = this.pack, hold = mover.hold;
-    if (hand && this.mobile?.active) return [hand.item.kind.name, 'Tap to place · Walk cancels'];
+    if (hand && this.mobile?.active) return null;
     if (hand) return [hand.item.kind.name, hold?.good === false ? 'It cannot stand here' : 'Click to put it down   Q E turn'];
     if (hold?.started) return [hold.item.kind.name, hold.good ? 'Q E or wheel turn   Esc back' : 'It cannot stand here'];
     const item = (this.hover !== this.chosen && this.hover) || this.chosen || (this.thing && !this.thing.door && performance.now() - this.thingAt > REST ? this.thing : null);
-    if (item && !this.touring) return [item.kind.name, item.kind.moves ? `Click: ${nextOf(item)[0].toLowerCase()}` : sizeText(item.shape.box)];
+    if (item && !this.touring) return [item.kind.name, item.kind.moves ? 'Select to see action' : sizeText(item.shape.box)];
     return controls.mouseLocked ? ['Mouse look', 'F or Esc ends it'] : null;
   }
 
@@ -225,8 +297,16 @@ export class Interface {
     const { mover, controls, items } = this.tour;
     if (this.chosen?.gone) this.chosen = null;
     if (this.pack.hand || mover.hold?.started) this.hover = this.thing = this.spot = null;
-    if (this.pack.hand) { const { item } = this.pack.hand; item.group.visible = controls.mouseLocked || controls.pointer.inside; return { items: item.group.visible ? [item] : [], color: mover.hold?.good ? '#8fdcff' : '#ff5a4d' }; }
+    if (this.pack.hand) { const { item } = this.pack.hand; item.group.visible = controls.mouseLocked || controls.pointer.inside || !!this.mobile?.placing; return { items: item.group.visible ? [item] : [], color: mover.hold?.good ? '#8fdcff' : '#ff5a4d' }; }
     if (mover.hold?.started) return { items: items.family(mover.hold.item), strength: mover.hold.manual ? .52 : 1, color: mover.hold.good ? '#8fdcff' : '#ff5a4d' };
+    const hold = this.mobile?.holding;
+    if (hold && !hold.target.gone && !hold.target.removed) {
+      const center = hold.center ??= new Box3().setFromObject(hold.target.group).getCenter(new Vector3());
+      const p = center.clone().project(this.tour.camera);
+      const progress = Math.min(1,(performance.now()-hold.start)/hold.duration);
+      return { items:[hold.target], color:'#54ceff', strength:1, fill:.1,
+        sweep:{x:(1+p.x)/2, y:(1-p.y)/2, progress} };
+    }
     this.point();
     if (this.hover && this.hover !== this.chosen) return { items: [this.hover], color: '#e9f6ff' };
     if (this.chosen) return { items: [this.chosen], color: '#8fdcff' };
@@ -309,6 +389,7 @@ export class Interface {
   step(seconds, meter) {
     this.pack.thumbs.work();
     meter?.mark('Item thumbnails');
+    this.positionAction();
     const words = this.hintFor(), key = words?.join('|') ?? '';
     if (key !== this.hintKey) {
       this.hintKey = key;
@@ -341,7 +422,7 @@ export class Interface {
     const key = `${c.mouseLocked ? '' : `${c.pointer.x} ${c.pointer.y}`} ${c.yaw.toFixed(3)} ${c.pitch.toFixed(3)} ${w.x.toFixed(3)} ${w.y.toFixed(3)} ${c.eye} ${c.zoom} ${items.version} ${tour.doors.version} ${toolbox.now} ${tour.scare.closing}`;
     if (key !== this.pointKey) {
       this.pointKey = key; this.spotAt = now; this.spotDone = true; this.spot = null;
-      const { moving } = toolbox, hit = c.pick(c.pointer, { glass: !moving }), thing = tour.scare.doorBelow ?? hit?.door ?? (!moving && hit?.item?.kind.moves ? hit.item : null);
+      const { moving } = toolbox, hit = c.pick(c.pointer, { glass: !moving }), thing = tour.scare.doorBelow ?? hit?.door ?? (!moving && (hit?.item ?? hit?.piece)?.kind.moves ? hit.item ?? hit.piece : null);
       this.hover = moving ? hit?.item ?? null : null;
       if (thing !== this.thing) { this.thing = thing; this.thingAt = now; }
       tour.canvas.style.cursor = this.hover ? 'grab' : thing?.locked ? 'not-allowed' : thing ? 'pointer' : '';

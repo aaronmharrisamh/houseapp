@@ -20,7 +20,7 @@
     ],
     "openings": [
       {"k":"door", "between":["living","out"], "side":"front", "at":4.5, "wide":3},
-      {"k":"door", "between":["living","bedroom"], "at":2.5, "wide":3},
+      {"k":"door", "between":["living","bedroom"], "at":2.5, "wide":3, "scarePoints":[[21.5,10],[15,10]]},
       {"k":"door", "between":["living","bath"], "wide":3, "hinge":"hi"},
       {"k":"window", "between":["living","out"], "side":"back", "at":3.5, "wide":4.5, "sill":1.6, "head":7.8},
       {"k":"window", "between":["living","out"], "side":"back", "at":15, "wide":4.5, "sill":1.6, "head":7.8},

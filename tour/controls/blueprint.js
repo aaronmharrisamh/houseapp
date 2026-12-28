@@ -1,4 +1,4 @@
-// A perspective drawing in feet. The two projecting wings frame the welcome card.
+// A perspective drawing in feet. The two projecting wings face the visitor.
 export function blueprint() {
   const cos = Math.cos(.62), sin = Math.sin(.62);
   function point(x, depth, z) {
@@ -84,10 +84,11 @@ export function blueprint() {
   // The connecting ridge sits behind the two front gables.
   const ridge = (x, z) => point(x, 13, z);
   const eave = (x, z) => point(x, 3, z);
-  const bridge = [ridge(-36, 29.5), ridge(11.5, 29.5), eave(1, 20.5), eave(-25, 20.5)];
+  // End the visible ridge at the near roof edge, above the loft window.
+  const bridge = [ridge(-36, 29.5), ridge(-3.55, 29.5), eave(-4.4, 20.5), eave(-25, 20.5)];
   face(.045, ...bridge);
   line(3, ...bridge, bridge[0]);
-  for (let x = -24; x < 1; x += 1.8) line(1, ridge(x, 29.5), eave(x, 20.5));
+  for (let x = -24; x < -4.4; x += 1.8) line(1, ridge(x, 29.5), eave(x, 20.5));
   for (const dx of [-24, -23.5, -20.5, -20]) line(2, ridge(dx, 29.5), ridge(dx, 33));
   panel(ridge, -24.4, -19.6, 33, 33.45, 3, .09);
   for (let z = 30; z < 33; z += .6) line(1, ridge(-24, z), ridge(-20, z));
@@ -161,10 +162,10 @@ export function blueprint() {
     for (const z of [2.5, 2.72]) line(2, p(-8, z), p(-13, z - 2.25));
     for (let i = 0; i <= 5; i++) line(2, p(-8 - i, -.35 - i * .45), p(-8 - i, 2.5 - i * .45));
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="blueprint" width="100%" height="100%" viewBox="0 0 1600 950" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-    <g fill="#dff5ff">${faces.join('')}</g>
-    <g stroke="#f3fcff" stroke-linejoin="round" stroke-linecap="round" fill="none">
-      ${strokes.map((paths, i) => `<path stroke-width="${[.8,.92,1.24,1.75][i]}" opacity="${[.24,.42,.68,.88][i]}" d="${paths.join('')}"/>`).join('')}
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="blueprint" width="100%" height="100%" viewBox="-75 -125 1750 1160" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <g fill="currentColor">${faces.join('')}</g>
+    <g stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      ${strokes.map((paths, i) => `<path stroke-width="${[1.2,1.6,2.1,3.4][i]}" opacity="${[.16,.36,.7,.96][i]}" d="${paths.join('')}"/>`).join('')}
     </g>
   </svg>`;
 }

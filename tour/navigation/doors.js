@@ -22,7 +22,7 @@ const DOOR_GAIN = 0.35;                              // All door sounds, includi
 const VOLUME = { handle: 0.24, open: 0.24, swing: 0.075, close: 0.37 };
 function mechanical(door, action, delay = 0) {
   if (door.silent) return;
-  const voice = clip(`door/${action}-${door.take}`, { delay, volume: VOLUME[action] * door.gain });
+  const voice = clip(`door/${action}-${door.take}`, { delay, volume: VOLUME[action] * door.gain, rate: door.rate });
   if (voice) door.voices.push(voice);
 }
 const LOCKED = [0, 0.11].flatMap(at => [{ noise: 1900, at, long: 0.03, loud: 0.06, q: 2 }, { tone: 150, to: 110, at, long: 0.05, loud: 0.07 }]);
@@ -48,6 +48,7 @@ export class Doors {
     const { house } = this, middle = line.at((o.from + o.to) / 2), beside = [1, -1].map(side => house.zones[house.zoneAt(middle[0] + line.normal[0] * side * 0.6, middle[1] + line.normal[1] * side * 0.6, o.z0 + 3) - 1]), parents = beside.map(r => r?.closet ?? r?.id ?? 'out');
     const locked = !!o.note, closet = beside.find(r => r?.closet) ?? null, open = !locked && o.open > 0;
     const door = { id, openingId: o.id, exterior: o.exterior, door: true, level: level.id, z: o.z0, middle, rooms: parents, closet, locked, auto: !!o.auto, outside: beside.some(r => !r), part: open ? 1 : 0, want: open ? 1 : 0, leaves: [], shown: true };
+    door.scarePoints = o.scarePoints;
     const width = (o.to - o.from) / (o.leaves ?? 1) - 0.02, height = o.z1 - o.z0 - 0.04, swing = o.swing || o.auto || o.open || SWING;
     for (const side of o.leaves === 2 ? ['lo', 'hi'] : [o.hinge]) {
       // The leaf turns around the pins of its hinges, at the face of the wall. So an open leaf stands free in its opening.
@@ -111,12 +112,20 @@ export class Doors {
     // The door that is in the way closes first.
     if (want) for (const other of door.against) this.toggle(other, 0, 'auto');
     door.want = want;
-    if (!want) this.opened.delete(door);
+    if (!want) {
+      this.opened.delete(door);
+      this.closeTimes?.delete(door);
+    }
     else if (door.part === 1) this.opened.set(door, this.clock);
     for (const voice of door.voices ?? []) voice.stop();
     door.voices = [];
     door.silent = origin === 'all';
-    door.gain = DOOR_GAIN * (origin === 'auto' ? 0.35 : 1);
+    // Door clips go straight to the master bus, so the latch carries
+    // between floors. Only ordinary proximity sounds use the quiet mix.
+    const tension = this.search?.fraction ?? 0;
+    const closing = this.search && !want;
+    door.gain = DOOR_GAIN * (closing ? 1.25 + 0.45 * tension : origin === 'auto' ? 0.35 : 1);
+    door.rate = 1 - tension * (want ? 0.16 : 0.26);
     door.pending = true;
     if (want || !door.take) door.take = door.take ? 1 + (door.take + Math.floor(Math.random() * 2)) % 3 : 1 + Math.floor(Math.random() * 3);
     if (want && !door.part) mechanical(door, 'handle');
@@ -143,6 +152,25 @@ export class Doors {
     }
   }
 
+  // Search time only passes while the visitor controls the walk. Leave room
+  // for the full swing before 30 seconds. An occupied threshold takes priority.
+  closeSearchDoors(seconds, walker, search) {
+    if (this.search !== search) {
+      this.search = search;
+      this.closeTimes = new Map();
+    }
+    if (!seconds) return;
+    for (const door of this.opened.keys()) {
+      if (!search.eligible.has(door) || door.locked || (this.automatic && door.auto)) continue;
+      const left = (this.closeTimes.get(door) ?? 16 + Math.random() * 12) - seconds;
+      this.closeTimes.set(door, left);
+      if (left > 0) continue;
+      if (Math.abs(walker.z - door.z) < 5 && door.leaves.some(leaf =>
+        Math.hypot(walker.x - leaf.pin[0], walker.y - leaf.pin[1]) < leaf.width + 1)) continue;
+      this.toggle(door, 0, 'auto');
+    }
+  }
+
   // Measure from the open stop, so a yielding leaf never pushes itself back.
   // On the hinge-stop side the leaf can give a little toward the closed position.
   // On the other side it returns to full travel. Each leaf responds independently.
@@ -166,8 +194,12 @@ export class Doors {
   }
 
   // Returns the doors that moved, including doors that gave way to the walker.
-  step(seconds, walker, allowClock = true) {
-    if (allowClock) this.closeOldest(seconds);
+  step(seconds, walker, allowClock = true, search = null) {
+    if (search) this.closeSearchDoors(allowClock ? seconds : 0, walker, search);
+    else {
+      this.search = this.closeTimes = null;
+      if (allowClock) this.closeOldest(seconds);
+    }
     const moved = [];
     for (const door of this.list) {
       if (this.automatic && door.auto) { const near = Math.abs(walker.z - door.z) < 5 && Math.hypot(walker.x - door.middle[0], walker.y - door.middle[1]) < 4.6; if (near !== !!door.want) this.toggle(door, near ? 1 : 0, 'auto'); }

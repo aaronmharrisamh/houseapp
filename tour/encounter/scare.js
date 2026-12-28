@@ -1,26 +1,40 @@
 // An encounter waits for actual discovery before the chase can affect the tour.
 import { Vector3 } from 'three';
 import { DoorDiscovery } from './discovery.js';
+import { doorLine, doorSites, frameSite, crossesDoor } from '../../layout/door-sites.js';
+import { visitScare } from '../../blueprint/catalogue.js';
 import { FOOT } from '../shared/kit.js';
 import { findCeiling, findCover } from './ambush.js';
-import { makeMotes } from './motes.js';
-import { Score } from './score.js';
+import { Clues } from './clues.js';
+import { makeMotes, makeGuideLight } from './motes.js';
+import { Score, SearchMusic } from './score.js';
 import { Ending } from './death.js';
 import { ExitGuide } from './escape.js';
 
-const SMALL = 0.79, NOOK = 0.45, SEARCH = 3500, REACH = 2.45, PACE = 2.2;
+const SMALL = 0.79, SEARCH = 3500, REACH = 2.45, PACE = 2.2;
 const RAD = Math.PI / 180;
 const clamp = v => Math.min(1, Math.max(0, v));
 const smooth = t => clamp(t) ** 2 * (3 - 2 * clamp(t));
+
+export function scaresEnabled(visitMode) {
+  if (visitMode !== undefined) return visitMode;
+  try { return localStorage.getItem('houseapp-scares') === 'on'; }
+  catch { return false; }
+}
 
 export class Scare {
   constructor(tour, visitMode) {
     Object.assign(this, { tour, calm: tour.calm, scene: null, feel: [0, 0], door: null, log: [], choice: 'random' });
     this.visit = visitMode !== undefined;
-    this.on = visitMode ?? false;
-    if (!this.visit) try { this.on = localStorage.getItem('houseapp-scares') === 'on'; } catch { /* No stored opt-in. */ }
+    this.on = scaresEnabled(visitMode);
+    this.mode = visitScare(location.search);
+    if (!this.mode) {
+      this.mode = 'first';
+      try { if (localStorage.getItem('houseapp-scare-seen') === 'yes') this.mode = 'random'; } catch { /* This visit only. */ }
+    }
     this.roll();
     this.score = new Score();
+    this.music = new SearchMusic();
     this.ending = new Ending(tour, () => this.retry());
     this.prompt = document.createElement('div');
     this.prompt.id = 'escape-guide';
@@ -32,26 +46,70 @@ export class Scare {
     this.entry = [tour.walker.x, tour.walker.y, tour.walker.z];
     this.initialDoors = tour.doors.list.filter(d => d.want);
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    this.glow = makeGuideLight(tour);
     this.motes = makeMotes(tour.scene, tour.light.gain);
     addEventListener('keydown', e => {
       if (e.key === 'Escape' && this.scene) { e.preventDefault(); e.stopImmediatePropagation(); this.end(); }
       else if (this.ending.box.open) e.stopImmediatePropagation();
     }, true);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.end(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.music.stop(); this.end(); } });
 
     tour.doors.onUse = (door, origin) => this.used(door, origin);
   }
 
   roll(random = Math.random) {
-    this.exploration = new DoorDiscovery(this.tour.doors.list, random, this.tour.house);
+    this.exploration = new DoorDiscovery(this.tour.doors.list, random, this.tour.house, this.mode, this.tour.walker);
+    this.clues?.cancel();
+    this.clues = new Clues(this.clues?.routes);
     this.announced = false;
+    this.frameWait = 0;
+    this.music?.stop();
+    this.dusk = 0;
+    this.tour.light?.sunset(0);
     if (this.tour.ui) this.progress();
   }
+  get searching() {
+    const search = this.exploration;
+    return this.on && !this.calm && search.total > 0 && !search.finished;
+  }
   get remaining() { return this.exploration.remaining; }
+
+  selectMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.syncMode();
+    this.newSearch();
+  }
+
+  syncMode() {
+    if (!visitScare(location.search)) return;
+    const url = new URL(location.href);
+    url.searchParams.set('scare', this.mode);
+    history.replaceState(history.state, '', url);
+  }
+
+  confirmReveal() {
+    if (!this.door || !this.exploration.pending) return;
+    this.exploration.revealed = true;
+    this.mode = 'random';
+    this.syncMode();
+    try { localStorage.setItem('houseapp-scare-seen', 'yes'); } catch { /* Keep the mode in memory. */ }
+    this.progress();
+  }
 
   progress() {
     const { ui } = this.tour;
     ui.corner.syncScares();
+    if (this.on && (this.calm || !this.exploration.total)) {
+      const message = this.calm ? 'Jump scares are paused in this view.' : 'This house has no doors to search.';
+      ui.toasts.show(message, { key: 'scares', sign: 'ghost-off' });
+      return;
+    }
+    if (this.on && this.exploration.unavailable) {
+      ui.toasts.show('No safe doorway. Continue the tour or start a new door search in Gameplay.',
+        { key:'scares', sign:'ghost-off', duration:8000 });
+      return;
+    }
     if (this.on && this.exploration.clear && !this.announced) {
       this.announced = true;
       ui.toasts.show('The house is clear!', { key: 'scares', kind: 'success', duration: 7000 });
@@ -76,6 +134,7 @@ export class Scare {
     if (!changed) return;
     this.exploration.track(this.tour.walker, false);
     if (!on) {
+      this.music?.stop();
       this.end();
       if (this.moody) this.clearMood();
     }
@@ -103,43 +162,55 @@ export class Scare {
 
   used(door, origin) {
     if (!this.on || this.ending.box.open) return;
-    if (origin !== 'user') {
-      if (this.scene === 'hidden' && door === this.door && !door.want) this.over('lost');
-      return;
-    }
+    if (this.scene === 'hidden' && door === this.door && !door.want) return this.over('lost');
+    if (origin !== 'user') return;
     if (this.scene && !door.want && (door === this.door && this.inside || this.blocks(door))) return this.saved(door);
-    if (!this.calm && this.exploring) this.checked(this.exploration.open(door));
+    if (this.searching && this.exploring) this.checked(this.exploration.open(door));
   }
 
   checked(check) {
     if (!check) return;
+    if (check.villain && this.scene === 'hidden' && this.door !== check.door) this.over('lost');
+    if (check.villain && !this.scene && !this.start('door', check)) this.missed(check.door, this.spawnSide);
     this.progress();
-    if (check.villain && !this.scene) this.start('door', check);
+  }
+
+  missed(door, side, frame = false) {
+    this.exploration.miss(door, side, frame);
+    this.clues.cancel();
+    this.clues.wait = 0;
+    this.frameWait = 0;
   }
 
   // ---- Where ----
 
-  // The line of a closed door on the plan: its middle, the way along it, the way through it, and half of its width.
-  lineOf(door) { const a = door.leaves[0].closed * RAD; return { m: door.middle, u: [Math.cos(a), Math.sin(a)], n: [-Math.sin(a), Math.cos(a)], half: door.leaves.reduce((s, l) => s + l.width, 0) / 2 }; }
-
-  // On an already-open threshold, the direction of travel points into the
-  // room. For a closed door, put the villain opposite the visitor.
+  // Use the crossing direction for an open door, even if the player has
+  // already taken a step into the new room.
   behind({ door, side }) {
-    const { walker: w } = this.tour, { m, n } = this.lineOf(door);
-    if (!side) side = (w.x - m[0]) * n[0] + (w.y - m[1]) * n[1] > 0 ? -1 : 1;
-    const at = d => [m[0] + n[0] * side * d, m[1] + n[1] * side * d];
-    // Even in a short hallway, never place the villain beyond a second door.
-    const beyond = this.tour.doors.list.filter(other => other !== door);
-    const start = [...at(0.05), door.z];
-    let deep = 0.5;
-    while (deep < 7.5) {
-      const [x, y] = at(deep + 0.5), g = w.ground(x, y, door.z + 0.3);
-      if (g === null || Math.abs(g - door.z) > 0.2 || w.touch(x, y, door.z) ||
-          this.closedBetween(start, [x, y], beyond, true)) break;
-      deep += 0.5;
-    }
-    return [...at(deep < 2 ? NOOK : deep), door.z];
+    const { walker: w, doors } = this.tour, { m, n } = doorLine(door);
+    if (!side) side = (w.x-m[0])*n[0] + (w.y-m[1])*n[1] > 0 ? -1 : 1;
+    const {custom,automatic} = doorSites(w, doors.list, door, side);
+    const choices = custom.filter(Boolean);
+    this.spawnSide = side;
+    this.triedFallback = false;
+    return choices.length ? choices[Math.floor(Math.random()*choices.length)] : automatic;
   }
+  // An open leaf or a high furnishing may still hide the chosen position.
+  // Try the other points, the automatic position and a closer one, once.
+  // Never move a visible figure. Recheck the live furniture before moving.
+  tryVisiblePosition() {
+    this.triedFallback = true;
+    const {walker, doors, stranger} = this.tour;
+    const {custom, automatic, near} = doorSites(walker, doors.list, this.door, this.spawnSide);
+    const original = [stranger.x, stranger.y, stranger.z];
+    for (const point of [...custom, automatic, near]) {
+      if (!point) continue;
+      stranger.put(...point, SMALL);
+      if (this.seen) return this.discover(true);
+    }
+    stranger.put(...original, SMALL);
+  }
+
   // A place that a person can see now, far away and with a free way to the person. A different or a darker room is better.
   lookFor() {
     const { walker: w, controls, picker, camera, light, house, plan, toWorld } = this.tour, eye = camera.position, found = [], zone = house.zoneAt(w.x, w.y, w.z + 3);
@@ -158,7 +229,7 @@ export class Scare {
   // The door whose opening is below the pointer, while the stranger stands behind it. A click there closes the door, also when the leaf is not below the pointer.
   get doorBelow() {
     if (!this.closing) return null;
-    const { controls, camera } = this.tour, { m, u, n, half } = this.lineOf(this.door), p = camera.position, ray = new Vector3(...controls.spot(), 0.5).unproject(camera).sub(p).normalize(), eye = [p.x / FOOT, -p.z / FOOT, p.y / FOOT], way = [ray.x, -ray.z, ray.y];
+    const { controls, camera } = this.tour, { m, u, n, half } = doorLine(this.door), p = camera.position, ray = new Vector3(...controls.spot(), 0.5).unproject(camera).sub(p).normalize(), eye = [p.x / FOOT, -p.z / FOOT, p.y / FOOT], way = [ray.x, -ray.z, ray.y];
     const t = ((m[0] - eye[0]) * n[0] + (m[1] - eye[1]) * n[1]) / (way[0] * n[0] + way[1] * n[1]), [x, y, z] = eye.map((v, i) => v + way[i] * t);
     return t > 0 && Math.abs((x - m[0]) * u[0] + (y - m[1]) * u[1]) < half + 0.2 && z > this.door.z - 0.3 && z < this.door.z + this.door.leaves[0].height + 0.2 ? this.door : null;
   }
@@ -168,15 +239,46 @@ export class Scare {
   // A view test needs both a point in the frustum and a clear ray. A wall
   // between two close rooms must never trigger discovery or a capture.
   get seen() {
-    const { stranger: s, picker, camera, toWorld } = this.tour;
-    if (!s.shown || !picker.tracer.fixed) return false;
-    for (const height of [s.faceZ, s.baseZ + Math.cos(s.roll) * s.height * 4.7]) {
-      const point = toWorld(s.x, s.y, height), ndc = point.clone().project(camera);
+    const s = this.tour.stranger;
+    return s.shown && this.viewAt(s.x, s.y, [s.faceZ, s.baseZ + Math.cos(s.roll) * s.height * 4.7]) === true;
+  }
+  // Return null when the player still needs to face the door. Only count
+  // time against a blocked position while it is actually in the view.
+  viewAt(x, y, heights) {
+    const { picker, camera, toWorld } = this.tour;
+    if (!picker.tracer.fixed) return null;
+    let inFrame = false;
+    for (const height of heights) {
+      const point = toWorld(x, y, height), ndc = point.clone().project(camera);
       if (Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1 || Math.abs(ndc.z) > 1) continue;
+      inFrame = true;
       const ray = point.sub(camera.position), far = ray.length() - 0.08;
       if (far > 0 && !picker.cast(camera.position, ray.normalize(), { far })) return true;
     }
-    return false;
+    return inFrame ? false : null;
+  }
+
+  // A floor may end at the outside wall. In that case use the inside edge
+  // of the open frame, only after the route search found no far-side site.
+  tryFrame({door, approach}, dt) {
+    const {walker:w, doors} = this.tour;
+    if (door.locked || !door.want || door.part < .92 || !this.exploration.pending) return;
+    const {m,n} = doorLine(door), dx = w.x-m[0], dy = w.y-m[1];
+    if ((dx*n[0]+dy*n[1])*approach <= 0 || Math.abs(w.z-door.z) > 1 || Math.hypot(dx,dy) > 10) return;
+    const frame = frameSite(w, doors.list, door, approach);
+    if (!frame) return this.missed(door, approach, true);
+    const [x,y,z] = frame;
+    if (Math.hypot(x-w.x,y-w.y) < 1.25) return;
+    const visible = this.viewAt(x, y, [z+4.7*SMALL,z+6.52*SMALL]);
+    if (visible === null) return;
+    if (!visible || this.closedBetween([w.x,w.y,w.z],frame)) {
+      this.frameWait += dt;
+      if (this.frameWait > 2) this.missed(door, approach, true);
+      return;
+    }
+    if (!this.start('door', {door, villain:true, frame, side:approach})) return;
+    if (this.seen) this.discover(true);
+    else this.over('lost');
   }
 
   get away() {
@@ -196,14 +298,8 @@ export class Scare {
     const { stranger: s, walker: w } = this.tour;
     return this.closedBetween([s.x, s.y, s.z], [w.x, w.y, w.z], [door]) === door;
   }
-  closedBetween([x0, y0, z], [x1, y1], doors = this.tour.doors.list, includeOpen = false) {
-    return doors.find(door => {
-      if ((!includeOpen && door.want) || Math.abs(door.z - z) > 1) return false;
-      const { m, u, n, half } = this.lineOf(door), a = (x0 - m[0]) * n[0] + (y0 - m[1]) * n[1], b = (x1 - m[0]) * n[0] + (y1 - m[1]) * n[1];
-      if (a * b > 0 || a === b) return false;
-      const t = a / (a - b);
-      return Math.abs((x0 + (x1 - x0) * t - m[0]) * u[0] + (y0 + (y1 - y0) * t - m[1]) * u[1]) < half + 0.2;
-    }) ?? null;
+  closedBetween(from, to, doors = this.tour.doors.list) {
+    return doors.find(door => !door.want && crossesDoor(from, to, door)) ?? null;
   }
 
 
@@ -214,16 +310,18 @@ export class Scare {
     const door = way === 'door' ? what.door : null;
     let at, ceiling = 0;
     if (door) {
-      at = this.behind(what);
+      at = what.frame ?? this.behind(what);
+      if (what.frame) this.spawnSide = what.side;
     } else if (way === 'ceiling') {
       const site = what ?? findCeiling(this.tour);
       if (!site) return false;
       ({ at, height: ceiling } = site);
     } else at = what ?? (way === 'cover' ? findCover(this.tour) : this.lookFor());
     if (!at) return false;
+    this.clues?.cancel();
     const choices = ['stranger', 'witch', 'twins', 'alien'];
     const kind = ceiling ? 'twins' : this.choice === 'random' ? choices[Math.floor(Math.random() * choices.length)] : this.choice;
-    Object.assign(this, { way, scene: 'hidden', door, inside: !!door, path: null, result: null, ceiling,
+    Object.assign(this, { way, scene: 'hidden', door, atFrame: !!what?.frame, inside: !!door && !what?.frame, path: null, result: null, ceiling,
       wait: 0, age: 0, contact: 0, repath: 0, startAt: [w.x, w.y, w.z], low: way === 'cover' || ceiling ? 1 : 0 });
     this.log.push(way);
     s.choose(kind);
@@ -234,10 +332,14 @@ export class Scare {
     return true;
   }
 
-  discover() {
+  discover(visible = this.seen) {
     if (!this.on || this.scene !== 'hidden') return;
+    this.music?.stop();
     this.scene = 'chase';
-    this.score.start();
+    // Confirmation changes the mode for the *next* game.
+    const theme = this.mode === 'first' ? null : this.tour.stranger.kind;
+    if (visible) this.confirmReveal();
+    this.score.start(theme);
     const { controls: c } = this.tour;
     this.bearing = [c.yaw, c.pitch];
     c.spin = c.drift = [0, 0];
@@ -318,7 +420,7 @@ export class Scare {
     if (this.inside && !this.blocksOriginalDoor()) this.inside = false;
   }
   blocksOriginalDoor() {
-    const { m, n } = this.lineOf(this.door), s = this.tour.stranger;
+    const { m, n } = doorLine(this.door), s = this.tour.stranger;
     const side = (x, y) => (x - m[0]) * n[0] + (y - m[1]) * n[1];
     return side(s.x, s.y) * side(...this.startAt) < 0;
   }
@@ -330,8 +432,15 @@ export class Scare {
     if (this.scene === 'hidden') {
       if (!(this.door ? this.exploring : this.free)) return;
       this.wait += dt;
-      if (this.wait > 22 || this.away > 40) return this.over('lost');
-      if ((!this.door || this.door.part > 0.32) && (this.seen || this.close)) this.discover();
+      // A fully open door has already tried every visible position.
+      // Give the player a moment to turn, then offer another approach.
+      const timeout = this.door && this.triedFallback ? 4 : 22;
+      if (this.wait > timeout || this.away > 40) return this.over('lost');
+      if (!this.door || this.door.part > 0.32) {
+        const visible = this.seen;
+        if (visible || this.close) this.discover(visible);
+        else if (this.door && !this.triedFallback && this.wait > 1 && this.door.part >= .95) this.tryVisiblePosition();
+      }
       return;
     }
     if (this.ending.box.open) {
@@ -340,6 +449,11 @@ export class Scare {
       return;
     }
     this.age += dt;
+    // At close range the camera can start facing away. Give it time to turn.
+    if (this.door && this.exploration.pending) {
+      if (this.seen) this.confirmReveal();
+      else if (this.age >= 1) return this.over('lost');
+    }
     if (this.guidePlayer()) return;
     this.score.update(this, dt);
     const rise = smooth(this.age / 0.9);
@@ -373,11 +487,46 @@ export class Scare {
     return options;
   }
 
+  advanceSun(seconds, playing) {
+    const { ui, light, changing, shutter } = this.tour;
+    const daylight = !this.searching || ui.welcoming || ui.touring || ui.photo || shutter || changing;
+    if (!daylight && !playing) return;
+    const target = daylight ? 0 : this.exploration.fraction;
+    if (this.dusk === target) return;
+    const blend = 1 - Math.exp(-seconds * (daylight ? 5 : 1.25));
+    this.dusk = daylight && (!this.on || ui.photo || shutter || changing) || Math.abs(this.dusk-target) < .002 ?
+      target : this.dusk + blend * (target - this.dusk);
+    light.sunset(this.dusk);
+  }
+
   step(seconds) {
     const { light } = this.tour;
-    if (this.on && !this.calm && this.exploration.unvisited.size)
+    if (this.searching)
       this.checked(this.exploration.track(this.tour.walker, this.exploring));
     if (this.scene) this.update(seconds);
+    let playing = this.searching && !this.scene && this.exploring;
+    let cue = playing ? this.clues.step(seconds, this.tour, this.exploration, this.dusk, this.music) : null;
+    if (playing && this.exploration.retry) {
+      if (this.clues.exhausted) {
+        this.exploration.unavailable = true;
+        this.clues.cancel();
+        this.progress();
+      } else if (this.clues.clue?.kind === 'frame') this.tryFrame(this.clues.clue, seconds);
+      playing = this.searching && !this.scene;
+      if (!playing) cue = null;
+    }
+    this.doorSearch = this.searching || this.scene ? this.exploration : null;
+    this.searchClock = playing;
+    this.advanceSun(seconds, playing);
+    this.music.step(seconds, playing ? this.dusk : 0);
+    if (this.searching && !light.candles) light.prepareCandles(this.tour);
+    const flicker = light.candles?.(this.dusk, playing ? seconds : 0, this.reduced.matches, this.on && !this.calm) ?? '';
+    if (!playing && (this.clues.clue || this.clues.pending)) this.clues.cancel();
+    const trail = this.glow(cue, seconds, this.reduced.matches);
+    const {corner} = this.tour.ui;
+    if (playing) corner.hint(cue?.message, cue ? cue.yaw - this.tour.controls.yaw : null);
+    const goal = corner.goal;
+    if (goal && goal.hidden === playing) goal.hidden = !playing;
     const active = this.scene === 'chase' || this.scene === 'caught';
     const speed = 1 - Math.exp(-seconds * (active ? 8 : 2.2)), was = this.moody;
     const target = active ? [0.94, 0.63] : [0, 0];
@@ -390,7 +539,7 @@ export class Scare {
       light.mood(...this.feel, this.age, pulse, this.atmosphere(seconds, active));
       this.motes(seconds, this.tour.camera, this.feel[0]);
     }
-    return this.moody ? this.feel.join() + this.age : '';
+    return trail + (this.dusk ? this.dusk.toFixed(4) + '/' + flicker : '') + (this.moody ? this.feel.join() + this.age : '');
   }
 
   saved(door) {
@@ -399,6 +548,8 @@ export class Scare {
     this.over('saved');
   }
   over(result) {
+    if (result === 'lost' && this.door && this.exploration.pending)
+      this.missed(this.door, this.spawnSide, this.atFrame);
     this.shade = 0;
     this.guide = this.previous = null;
     this.prompt.hidden = true;
@@ -412,6 +563,7 @@ export class Scare {
     this.scene = this.door = this.path = null;
     this.tour.stranger.hide();
     this.panels('off');
+    if (this.on && (this.exploration.retry || this.exploration.finished)) this.tour.ui.corner.syncScares();
   }
   clearMood() {
     this.feel = [0, 0];

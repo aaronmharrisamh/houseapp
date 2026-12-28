@@ -32,7 +32,7 @@ function labelBox(room, stairs) {
   return best;
 }
 
-export function drawPlan(canvas,data,levelId,activeRoom,onSelect) {
+export function drawPlan(canvas,data,levelId,activeRoom,onSelect,markers=[]) {
   const model=data.model, level=model.levels.find(l=>l.id===levelId)??model.levels[0];
   const w=canvas.clientWidth, h=canvas.clientHeight;
   if(!w || !h) return;
@@ -133,11 +133,19 @@ export function drawPlan(canvas,data,levelId,activeRoom,onSelect) {
     g.font=(selected?'700 ':'550 ')+font+'px system-ui, sans-serif';
     g.fillStyle=selected?ink:'#40594f';
     const title=room.name;
+    // Leave space for the selected door and the point markers on small plans.
+    const widthPx=Math.min(g.measureText(title).width,available);
+    const fits=y=>markers.every(p=>{
+      const [mx,my]=project(p);
+      return Math.abs(px-mx)>widthPx/2+11 || Math.abs(y-my)>font+10;
+    });
+    const labelY=[py,py-font-16,py+font+16].find(y=>Math.abs(y-py)+font/2<height*scale/2 && fits(y));
+    if(labelY===undefined)continue;
     if(g.measureText(title).width>available && title.includes(' ') && height*scale>font*3) {
       const parts=title.split(' '), i=Math.ceil(parts.length/2);
-      g.fillText(parts.slice(0,i).join(' '),px,py-font*.58,available);
-      g.fillText(parts.slice(i).join(' '),px,py+font*.58,available);
-    } else g.fillText(title,px,py,available);
+      g.fillText(parts.slice(0,i).join(' '),px,labelY-font*.58,available);
+      g.fillText(parts.slice(i).join(' '),px,labelY+font*.58,available);
+    } else g.fillText(title,px,labelY,available);
   }
   if(footer) {
     const units=[100,50,20,10,5,2,1].find(n=>n*scale<w*.23);
@@ -150,12 +158,17 @@ export function drawPlan(canvas,data,levelId,activeRoom,onSelect) {
     }
   }
 
-  const hit=event=>{
+  const unproject=event=>{
     const rect=canvas.getBoundingClientRect();
     const a=((event.clientX-rect.left)*w/rect.width-ox)/scale;
     const b=(oy-(event.clientY-rect.top)*h/rect.height)/scale;
+    return [a,b];
+  };
+  const hit=event=>{
+    const [a,b]=unproject(event);
     return level.rooms.find(r=>inside(r.poly,a,b) && !r.floorHoles?.some(p=>inside(p,a,b)));
   };
   canvas.onpointermove=e=>{ canvas.style.cursor=hit(e)?'pointer':''; };
   canvas.onclick=e=>{ const room=hit(e); if(room) onSelect?.(room.id); };
+  return {g,project,unproject};
 }

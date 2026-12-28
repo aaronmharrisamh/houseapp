@@ -4,7 +4,7 @@ export async function openStudio() {
   globalThis.houseLoading?.stop();
   const source = new URL('../build/', import.meta.url);
   const reply = await fetch(new URL('index.html', source));
-  if (!reply.ok) throw Error('Cannot open House Studio (' + reply.status + ').');
+  if (!reply.ok) throw Error('Cannot open AI Studio (' + reply.status + ').');
   const editor = new DOMParser().parseFromString(await reply.text(), 'text/html');
   editor.body.dataset.integrated = '';
   editor.body.querySelectorAll('script, noscript').forEach(node => node.remove());

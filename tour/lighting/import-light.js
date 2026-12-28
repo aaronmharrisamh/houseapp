@@ -5,6 +5,39 @@ import { sky } from '../../v001/textures.js';
 import { toWorld } from '../shared/kit.js';
 import { Tracer } from './tracer.js';
 
+// Capture the original settings once. The tour and SD preview share these
+// lights, so returning to daylight never depends on the previous frame.
+export function sunset(scene, sun) {
+  const ambient = scene.children.filter(o => (o.isAmbientLight || o.isDirectionalLight) && o !== sun)
+    .map(o => ({light:o, power:o.intensity, color:o.color.clone()}));
+  const position = sun.position.clone(), color = sun.color.clone(), power = sun.intensity;
+  const sky = scene.backgroundIntensity, environment = scene.environmentIntensity;
+  const gold = new THREE.Color(0xff803d), dusk = new THREE.Color(0xffc499), blue = new THREE.Color(0x8daeff);
+  const fade = THREE.MathUtils.smoothstep;
+  let last = 0, elevation = 0;
+  return fraction => {
+    if (fraction === last) return;
+    last = fraction;
+    const evening = fade(fraction, 0, .42), night = fade(fraction, .25, .62);
+    sun.color.copy(color).lerp(gold, evening);
+    sun.intensity = power * (1 - .45 * evening) * (1 - night);
+    // Update the shadow map in steps while the sun is still visible.
+    const next = Math.round(evening * 24);
+    if (elevation !== next) {
+      elevation = next;
+      sun.position.copy(position);
+      sun.position.y -= (position.y - sun.target.position.y) * .94 * next / 24;
+      sun.shadow.needsUpdate = true;
+    }
+    scene.backgroundIntensity = sky * (1 - .68 * evening) * (1 - .97 * night);
+    scene.environmentIntensity = environment * (1 - .68 * evening) * (1 - .95 * night);
+    for (const {light, power, color} of ambient) {
+      light.color.copy(color).lerp(dusk, evening).lerp(blue, night);
+      light.intensity = power * (1 - .55 * evening) * (1 - .855 * night);
+    }
+  };
+}
+
 export function roomEnvironment(renderer) {
   const room = new RoomEnvironment(), maker = new THREE.PMREMGenerator(renderer);
   const texture = maker.fromScene(room, .03).texture;

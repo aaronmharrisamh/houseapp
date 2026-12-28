@@ -134,6 +134,7 @@ export class FrameCapture {
       yaw: controls.yaw, pitch: controls.pitch, tool: toolbox.now, tour: !!ui.touring,
       encounter: scare.scene, furnishing, quality: quality(), buffer: [canvas.width, canvas.height],
       sceneScale: resolution.sceneScale, shadowScale: resolution.shadowScale, decision: this.tour.budget.decision,
+      targetMs: this.tour.budget.targetMs, detail: this.tour.budget.detail, indirect: this.tour.light.indirect,
       drawCalls: render.drawCalls, triangles: render.triangles, renderPasses: render.frameCalls,
       computePasses: compute.frameCalls, gpuMs: null, passMs: null, simple: !!this.tour.surfaces?.active,
     };
@@ -190,7 +191,10 @@ export class FrameCapture {
     const routes = [];
     let overTarget = 0;
     this.window.forEach((ms, costs, frame, kept) => {
-      if (ms > targetMs) overTarget++;
+      // A single capture can include moving HD, rest and SD. Compare each
+      // interval to the budget that applied when its frame was submitted.
+      const target = frame.targetMs ?? targetMs;
+      if (ms > target) overTarget++;
       if (frame.routes) routes.push(...frame.routes);
       for (const key in samples) if (Number.isFinite(frame[key])) samples[key].push(frame[key]);
       if (frame.gpuStages) {
@@ -200,8 +204,10 @@ export class FrameCapture {
       const { quality, buffer: [width, height], sceneScale, shadowScale } = frame;
       let run = resolutions.at(-1);
       if (!run || run.quality !== quality || run.width !== width || run.height !== height ||
-          run.sceneScale !== sceneScale || run.shadowScale !== shadowScale || run.simple !== frame.simple) {
-        run = { quality, width, height, sceneScale, shadowScale, simple: frame.simple, decision: frame.decision, frames: 0, ms: 0 };
+          run.sceneScale !== sceneScale || run.shadowScale !== shadowScale || run.simple !== frame.simple ||
+          run.targetMs !== target || run.indirect !== frame.indirect) {
+        run = { quality, width, height, sceneScale, shadowScale, simple: frame.simple, targetMs: target,
+          indirect: frame.indirect, decision: frame.decision, frames: 0, ms: 0 };
         resolutions.push(run);
         const label = quality + ' ' + width + 'x' + height;
         renderSizes.delete(label); // the last entry is the latest size, even after recovery

@@ -5,7 +5,8 @@ html[data-mobile] {
   --safe-left: max(14px, env(safe-area-inset-left));
   --safe-right: max(14px, env(safe-area-inset-right));
   --safe-bottom: max(18px, env(safe-area-inset-bottom));
-  --pad: clamp(136px, 38vmin, 162px);
+  --pad: calc(clamp(122px, 34.2vmin, 146px) * clamp(.7,var(--stick-scale,1),1));
+  --look-size: calc(var(--pad) * .86);
   --radius: clamp(158px, 41vmin, 178px);
   -webkit-tap-highlight-color: transparent;
 }
@@ -18,11 +19,11 @@ html:not([data-mobile]) #card .touch-help, [data-mobile] #card .desktop-help { d
   top:var(--safe-top); right:var(--safe-right); gap:1px; align-items:center;
   border-radius:26px; background:var(--deep); box-shadow:0 3px 14px #0003; z-index:11;
 }
-[data-mobile] #corner :is(#full-screen, #quality, #sound-toggle) {
+[data-mobile] #corner :is(#full-screen, #quality, #sound-toggle, #bp-share) {
   width:44px; height:44px; opacity:1; border:none; background:none; box-shadow:none;
 }
 [data-mobile] #corner #sound-toggle { order:-3; }
-[data-mobile] #corner #full-screen { order:-1; }
+[data-mobile] #corner #full-screen { order:1; }
 [data-mobile] #sound-toggle[aria-pressed=true], [data-mobile] #search-sound[aria-pressed=true] { color:var(--accent); }
 [data-mobile] #corner #quality { order:-2; }
 [data-mobile] #corner #jump-scares, #hamburger {
@@ -51,6 +52,7 @@ html:not([data-mobile]) #card .touch-help, [data-mobile] #card .desktop-help { d
 }
 @media (max-width:565px) {
   [data-mobile] body:has(#door-progress:not([hidden])) #toasts { top:calc(var(--header-top) + 101px); }
+  [data-mobile] body:has(#search-goal:not([hidden])) #toasts { top:calc(var(--header-top) + 155px); }
   [data-mobile] #escape-guide { top:calc(var(--header-top) + 99px); }
 }
 [data-mobile] #toasts {
@@ -62,6 +64,7 @@ html:not([data-mobile]) #card .touch-help, [data-mobile] #card .desktop-help { d
 [data-mobile] #escape-guide { top: calc(var(--header-top) + 57px); }
 [data-mobile][data-scare=on] #toasts { top: calc(var(--header-top) + 112px); }
 [data-mobile] #profiler { top: calc(var(--header-top) + 55px); max-height: calc(100dvh - var(--safe-top) - 76px); }
+html:not([data-mobile]) #mobile-controls > :not(.hold-ring, #pickup) { display:none; }
 html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: none; }
 #mobile-controls {
   position: fixed; inset: 0; z-index: 9; pointer-events: none; touch-action: none;
@@ -79,8 +82,7 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 .house-portrait { display:flex; flex:none; width:37px; height:30px; border-radius:8px; overflow:hidden; }
 .house-portrait svg { width:100%; height:100%; background:#cce1f0; }
 @media(max-width:385px) {
-  [data-mobile] #corner :is(#full-screen, #quality, #sound-toggle) { width:38px; }
-  [data-mobile] #corner .bp-tools #bp-preview { width:42px; }
+  [data-mobile] #corner :is(#full-screen, #quality, #sound-toggle, #bp-share) { width:38px; }
   [data-mobile] #hamburger { max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 173px); }
 
   [data-mobile] #hamburger { gap:4px; padding:0 7px; }
@@ -89,49 +91,54 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 }
 #hamburger { position: absolute; left: var(--safe-left); top: var(--safe-top); }
 
-/* The full disc captures movement. The center follows the thumb. */
-#move-pad.glass {
-  position: absolute; left: var(--safe-left); bottom: var(--safe-bottom); width: var(--pad); height: var(--pad);
+/* The discs capture independently. Put the thumbs on the same horizontal line. */
+#move-pad.glass, #look-pad.glass {
+  position: absolute; bottom: var(--safe-bottom); width: var(--pad); height: var(--pad);
   border-radius: 50%; background: color-mix(in srgb, var(--deep) 80%, transparent);
   display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
-  transition: opacity .15s;
 }
-#move-pad > .up { grid-area: 1 / 2; }
-#move-pad > .right { grid-area: 2 / 3; }
-#move-pad > .down { grid-area: 3 / 2; }
-#move-pad > .left { grid-area: 2 / 1; }
+#move-pad { left:var(--safe-left); }
+#look-pad.glass {
+  right:var(--safe-right); bottom:calc(var(--safe-bottom) + (var(--pad) - var(--look-size)) / 2);
+  width:var(--look-size); height:var(--look-size); place-items:center;
+}
+#mobile-controls.swapped #move-pad { left:auto; right:var(--safe-right); }
+#mobile-controls.swapped #look-pad { right:auto; left:var(--safe-left); }
+#move-pad > .up, #look-pad > :first-child { grid-area: 1 / 2; }
+#move-pad > .right, #look-pad > .right { grid-area: 2 / 3; }
+#move-pad > .down, #look-pad > :nth-child(3) { grid-area: 3 / 2; }
+#move-pad > .left, #look-pad > .left { grid-area: 2 / 1; }
 #move-pad button { transition: background .1s; }
-#move-pad button .icon { width: 26px; height: 26px; stroke-width: 2.15; }
-#move-pad .up .icon { rotate: 180deg; }
-#move-pad .thumb {
-  grid-area:2 / 2; margin:3px; border-radius:50%; pointer-events:none; background:var(--deep);
+#move-pad button .icon { width: 24px; height: 24px; stroke-width: 2.15; }
+#move-pad .up .icon, #look-pad > :first-child { rotate: 180deg; }
+#move-pad .thumb, #look-pad .thumb {
+  grid-area:2 / 2; border-radius:50%; pointer-events:none; background:var(--deep);
   border:1px solid var(--shine); box-shadow:0 3px 10px #0003; transition:translate .085s ease-out;
 }
-#move-pad button.pressed, #move-actions button:active, #move-actions button[aria-pressed=true], #hamburger:active {
+#move-pad .thumb { margin:2px; }
+#look-pad > .icon { width:18px; height:18px; color:var(--dim); stroke-width:2.2; }
+#look-pad .thumb { display:grid; place-items:center; width:min(42px, var(--look-size) * .4); height:min(42px, var(--look-size) * .4); color:var(--accent); }
+#look-pad .thumb .icon { width:min(25px, var(--look-size) * .27); height:min(25px, var(--look-size) * .27); stroke-width:2; }
+#move-pad button.pressed, #look-pad.held .thumb, #hamburger:active {
   background:var(--accent); color:var(--accent-ink);
 }
-#move-actions {
-  position:absolute; bottom:calc(var(--safe-bottom) + 3px); right:calc(var(--safe-right) + 89px);
-  display:flex; flex-direction:column; align-items:center; gap:8px;
-}
-#move-actions button { position:relative; width:50px; height:50px; background:color-mix(in srgb,var(--deep) 90%,transparent); }
-#move-actions button:first-child { width:58px; height:58px; margin-left:10px; }
-#move-actions .icon { width:29px; height:29px; stroke-width:2; }
-@media(max-width:350px) {
-  #move-actions { right:calc(var(--safe-right) + 81px); }
-}
-#quick-toggle .tool-grid { display:grid; grid-template-columns:repeat(2,16px); gap:2px; }
-#quick-toggle .tool-grid .icon { width:16px; height:16px; stroke-width:2; }
+#look-pad.held .thumb { transition:none; }
+#quick-toggle .tool-grid { display:grid; grid-template-columns:repeat(2,15px); gap:1px; }
+#quick-toggle .tool-grid .icon { width:15px; height:15px; stroke-width:2; }
 #quick-toggle .tool-arrow {
-  position:absolute; top:-5px; left:-5px; background:var(--deep); color:var(--accent);
+  position:absolute; top:-8px; left:-8px; background:var(--deep); color:var(--accent);
   box-shadow:0 1px 5px #0003; border-radius:50%; width:22px; height:22px; display:grid; place-items:center;
 }
 #quick-toggle .tool-arrow .icon { width:16px; height:16px; stroke-width:2.8; }
 
 /* Five thumb targets on the outer arc, with Walk inside it. */
 #quick-toggle, #quick-tools {
-  position: absolute; right: calc(var(--safe-right) + 8px); bottom: calc(var(--safe-bottom) + 8px);
-  width: 62px; height: 62px;
+  position:absolute; right:var(--safe-right); bottom:calc(var(--safe-bottom) + var(--pad) + 10px);
+  width:50px; height:50px;
+}
+/* Lower the arc on short screens, keeping its uppermost target below the notch. */
+#quick-tools {
+  bottom:min(calc(var(--safe-bottom) + var(--pad) + 4px), 100dvh - var(--safe-top) - var(--radius) - 64px);
 }
 #quick-toggle {
   color: var(--accent-ink); background: var(--accent); border: 1px solid var(--shine);
@@ -141,7 +148,8 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 #quick-toggle .icon { width: 26px; height: 26px; stroke-width: 1.85; }
 #quick-toggle:active { transform: scale(.95); }
 .fan-shade { position: absolute; inset: 0; background: radial-gradient(circle at right bottom, #080e1cd1, #0b101b52 330px, #10152121); }
-#mobile-controls.expanded :is(#hamburger, #move-pad, #move-actions, #mini-plan) { visibility: hidden; }
+#mobile-controls.expanded :is(#hamburger, #move-pad, #look-pad, #mini-plan) { visibility: hidden; }
+[data-mobile] body:has(#mobile-controls.expanded) #corner { visibility:hidden; }
 #mobile-controls.expanded { z-index: 21; }
 #quick-tools::before {
   content: ''; position: absolute; right: 30px; bottom: 30px; width: var(--radius); height: var(--radius);
@@ -177,6 +185,10 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 }
 .mobile-list { padding: 4px; }
 .mobile-list .item { height: auto; min-height: 46px; font-size: 15px; gap: 12px; white-space: normal; }
+.mobile-list .menu-home:not(:hover, :focus-visible, :active) {
+  background:color-mix(in srgb, var(--accent) 10%, transparent); color:var(--accent);
+}
+.mobile-list .menu-home { border-radius:16px; font-weight:620; margin-bottom:4px; }
 .mobile-list .item > span { min-width: 0; overflow-wrap: anywhere; }
 .mobile-list .item:active { background: var(--accent); color: var(--accent-ink); }
 .mobile-list .item[aria-checked=true]:not(:hover, :focus-visible) { color: var(--accent); }
@@ -187,12 +199,12 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 #mobile-panel #plan h2 { white-space: normal; }
 
 /* Let active panels use the thumb area until the visitor closes them. */
-[data-mobile] body:has(.bar:not([hidden])) :is(#move-pad, #move-actions, #quick-toggle, #mini-plan),
+[data-mobile] body:has(.bar:not([hidden])) :is(#move-pad, #look-pad, #quick-toggle, #mini-plan),
 [data-mobile] body:has(#inventory:not([hidden]), #profiler:not([hidden])) #mobile-controls,
 [data-mobile] body:has(#inventory:not([hidden])) :is(#corner, #door-progress) { display: none; }
 [data-mobile] body:has(#inventory:not([hidden])) #toasts .toast[data-kind=info]:not(:has(button:not(.round))) { display: none; }
 [data-mobile] #stack {
-  left: 50%; bottom: calc(var(--safe-bottom) + var(--pad) + 10px);
+  left: 50%; bottom: calc(var(--safe-bottom) + var(--pad) + 72px);
   width: min(460px, calc(100vw - var(--safe-left) - var(--safe-right)));
 }
 [data-mobile] #stack:has(.bar:not([hidden])), [data-mobile] body:has(#inventory:not([hidden])) #stack { bottom: var(--safe-bottom); }
@@ -227,7 +239,6 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
   [data-mobile] body #stack.quick-slots {
     width:calc(100vw - var(--safe-left) - var(--safe-right) - 92px);
   }
-  #mobile-controls.with-slots #quick-tools { bottom:calc(var(--safe-bottom) + 84px); }
 }
 [data-mobile] #inventory {
   width: min(740px, calc(100vw - var(--safe-left) - var(--safe-right)));
@@ -282,24 +293,55 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 }
 .hold-ring::before { content:''; position:absolute; inset:6px; background:#ffffffed; border-radius:50%; }
 @keyframes hold-show { to { opacity:1; } }
-#mobile-controls:has(#pickup:not([hidden])) :is(#move-pad,#move-actions,#quick-toggle,#mini-plan) { visibility:hidden; }
-#pickup .axes { position:fixed; inset:0; pointer-events:none; }
+.drop-check {
+  position:absolute; display:grid; place-items:center; width:40px; height:40px; margin:-20px;
+  background:#076ad6; border:2px solid white; border-radius:50%; color:white;
+  box-shadow:0 2px 12px #00203d50; animation:placed .55s ease-out forwards;
+}
+@keyframes placed {
+  from { scale:.65; opacity:.2; }
+  30% { scale:1.12; opacity:1; }
+  to { scale:1; translate:0 -15px; opacity:0; }
+}
+@media (prefers-reduced-motion: reduce) { .drop-check { animation:none; } }
+#placement {
+  position:absolute; bottom:var(--safe-bottom); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:9px; width:min(288px, 100vw - var(--safe-left) - var(--safe-right));
+  padding:5px 7px 5px 9px; border-radius:32px; background:var(--deep); pointer-events:auto;
+}
+#placement canvas { width:48px; height:48px; }
+#placement div { flex:1; min-width:0; }
+#placement strong, #placement span {
+  display:block; white-space:nowrap; font-size:14px; max-width:min(50vw,220px); overflow:hidden; text-overflow:ellipsis;
+}
+#placement span { font-size:13px; color:var(--dim); }
+#placement.blocked span { color:var(--error,#c34232); }
+#placement button { flex:none; width:44px; height:44px; background:var(--raise); }
+#mobile-controls:has(#placement:not([hidden])) :is(#move-pad,#look-pad,#quick-toggle,#mini-plan),
+#mobile-controls:has(#pickup:not([hidden])) :is(#move-pad,#look-pad,#quick-toggle,#mini-plan) { visibility:hidden; }
+#pickup .axes { position:fixed; top:0; left:0; pointer-events:none; }
 #mobile-controls #pickup .axes button {
   position:absolute; top:0; left:0; margin:-24px; width:48px; height:48px;
-  transition:background .15s ease; color:white; background:transparent; box-shadow:none;
+  border:1px solid var(--shine); color:var(--accent); background:var(--deep);
+  transition:background .15s ease; box-shadow:0 3px 9px #00123745;
+}
+#pickup .direction {
+  --angle:calc(var(--arrow) - var(--heading));
+  transform:rotate(var(--angle)) translateY(-65px) rotate(calc(-1 * var(--angle)));
 }
 #mobile-controls #pickup .axes .turn {
-  background:linear-gradient(#147ef4,#0057bf); box-shadow:0 3px 8px #00123760;
+  color:white; background:linear-gradient(#147ef4,#0057bf); box-shadow:0 3px 8px #00123760;
   border:2px solid white;
 }
-#pickup .turn .icon { width:25px; height:25px; transition:scale .2s var(--spring); }
-#pickup .turn.half .icon { scale:.68; }
+#pickup .axes .icon { width:25px; height:25px; transition:scale .2s var(--spring); }
+#pickup .direction .icon { rotate:var(--angle); }
+#pickup .axes .half .icon { scale:.68; }
 #pickup .axes .half::after {
   content:'½'; position:absolute; bottom:1px; right:0; background:#193962; color:#fff;
   font-weight:700; font-size:12px; border-radius:50%; width:17px; line-height:17px;
   box-shadow:0 0 0 1px white;
 }
-#mobile-controls #pickup .axes button:active { background:#8fdbff88; }
+#mobile-controls #pickup .axes button:active { background:#076ad6; color:white; }
 #mobile-controls .hold-ring { z-index:2; }
 
 .pickup-dock {
@@ -338,7 +380,7 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 @keyframes gain-slot { from { scale:.84; } 40% { scale:1.15; } 74% { scale:.96; } to { scale:1; } }
 @media (prefers-reduced-motion:reduce) {
   #stack.gained :is(#hotbar,.gained-item) { animation:none; }
-  #pickup .turn .icon { transition:none; }
+  #pickup .axes .icon { transition:none; }
 }
 
 [data-mobile] body:has(.measure-bar:not([hidden])) #toasts { top:calc(var(--header-top) + 110px); }
@@ -346,7 +388,7 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 
 @media (min-width:386px) and (max-width:420px) {
   [data-mobile] #corner :is(#full-screen,#quality,#sound-toggle),
-  [data-mobile] #corner .bp-tools :is(#bp-preview,#bp-share) { width:40px; }
+  [data-mobile] #corner #bp-share { width:40px; }
   [data-mobile] #hamburger { gap:5px; padding:0 9px; }
   .house-portrait { width:31px; height:25px; }
   #hamburger span { font-size:12px; }
@@ -387,15 +429,21 @@ body:has(#door-progress:not([hidden])) #mini-plan { --search-gap:48px; }
   #mobile-controls #mini-plan[aria-pressed=true] { animation:none; }
 }
 
-@media (orientation:portrait) and (max-width:580px) {
-  [data-mobile] body:has(#mini-plan[aria-pressed=true]) .room-card {
-    left:auto; right:var(--safe-right); transform:none; padding-inline:9px;
-    max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 33vmin - 8px);
+/* Keep measurements between the two tool buttons until the map needs that space. */
+@media (max-width:580px) and (orientation:portrait), (max-width:559px) {
+  [data-mobile] .room-card {
+    left:calc(50% - 7px); width:max-content; padding-inline:9px;
+    max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 128px);
     grid-template-columns:auto minmax(0,1fr); gap:2px 6px;
   }
-  body:has(#mini-plan[aria-pressed=true]) .room-card canvas { width:clamp(35px,100vw - 334px,78px); height:auto; }
-  body:has(#mini-plan[aria-pressed=true]) .room-card strong { max-width:100%; }
-  body:has(#mini-plan[aria-pressed=true]) .room-card small { white-space:normal; }
+  [data-mobile] .room-card canvas { width:clamp(35px,100vw - 334px,78px); height:auto; }
+  [data-mobile] .room-card strong { max-width:100%; }
+  [data-mobile] .room-card small { white-space:normal; }
+  [data-mobile] body:has(#mini-plan[aria-pressed=true]) .room-card {
+    left:auto; right:var(--safe-right); transform:none;
+    bottom:calc(var(--safe-bottom) + var(--pad) + 72px);
+    max-width:calc(100vw - var(--safe-left) - var(--safe-right) - 33vmin - 8px);
+  }
 }
 @media (orientation:landscape) and (min-width:560px) and (max-width:649px) {
   [data-mobile] .room-card { bottom:var(--safe-bottom); max-width:calc(100vw - 346px); }

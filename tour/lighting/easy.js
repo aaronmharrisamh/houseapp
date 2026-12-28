@@ -51,6 +51,7 @@ export function simpleSurfaces(renderer, scene, camera, light, changed) {
       return material(source);
     }
     entry.copy.opacity = source.opacity;
+    entry.copy.emissiveIntensity = source.emissiveIntensity;
     return entry.copy;
   }
 
@@ -66,7 +67,7 @@ export function simpleSurfaces(renderer, scene, camera, light, changed) {
     // Diffuse room light replaces the environment contribution lost when
     // the material omits glossy reflections.
     const original = ambient.intensity;
-    ambient.intensity += 1.34;
+    ambient.intensity *= 2;
     renderer.setRenderObjectFunction(submit);
     try { light.draw(meter); }
     finally {

@@ -3,16 +3,23 @@ import { MAX_FILE, readPackage, writePackage } from '../v001/package.js';
 
 export const demoHome = { key: 'demo', name: 'Demo Home', detail: 'Two-story Colonial' };
 
-// The only visit option carried across modes. Local library keys never enter a shared link.
+// Carry only public visit options. Local library keys never enter a shared link.
 export function visitMode(search) {
   const values = new URLSearchParams(search).getAll('vibe');
   return values.length === 1 && /^[01]$/.test(values[0]) ? values[0] === '1' : undefined;
+}
+
+export function visitScare(search) {
+  const values = new URLSearchParams(search).getAll('scare');
+  if (values.length === 1 && ['first','random'].includes(values[0])) return values[0];
 }
 
 export function visitURL(target, search = location.search) {
   const url = new URL(target, location.href);
   const mode = visitMode(search);
   if (mode !== undefined) url.searchParams.set('vibe', mode ? '1' : '0');
+  const scare = visitScare(search);
+  if (scare) url.searchParams.set('scare', scare);
   url.search = url.search.replace(/^\?(demo|studio)=&/, '?$1&');
   return url;
 }

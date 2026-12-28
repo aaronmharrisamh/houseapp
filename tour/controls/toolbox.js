@@ -14,6 +14,7 @@ const TOOLS = [
   { id: 'move', name: 'Move furniture', sign: 'hand', key: 'G', more: 'Ctrl', guide: 'move' },
   { id: 'measure', name: 'Measure', sign: 'ruler', key: 'M', guide: 'walk', start: ui => ui.measureMode(true), end: ui => ui.measureMode(false) },
   null,
+  { id: 'feedback', name: 'AI Feedback', sign: 'feedback', key: 'N', act: ui => ui.tour.feedback.open() },
   { id: 'photo', name: 'Photo', sign: 'polaroid', key: 'K', command: 'Take a photo', act: ui => ui.album.take() },
   { id: 'inventory', name: 'Inventory', sign: 'sofa', key: 'I', command: 'Open inventory', act: ui => ui.pack.toggle(), on: ui => ui.pack.open },
 ];

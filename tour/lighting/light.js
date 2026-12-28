@@ -1,10 +1,12 @@
 // The light of the house: the sun with its shadows, the sky, reflections and mirrors.
 import * as THREE from 'three';
-import { Fn, If, abs, builtinAOContext, cameraProjectionMatrixInverse, context, dot, faceDirection, float, floor, getViewPosition, interleavedGradientNoise, luminance, max, mix, normalViewGeometry, pass, positionView, reflector, renderGroup, renderOutput, screenCoordinate, screenSize, screenUV, select, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, builtinAOContext, cameraProjectionMatrixInverse, context, dot, faceDirection, float, floor, getViewPosition, interleavedGradientNoise, luminance, max, mix, normalViewGeometry, pass, positionView, reflector, renderGroup, renderOutput, rtt, screenCoordinate, screenSize, screenUV, select, smoothstep, texture, textureSize, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { packageLighting, roomEnvironment } from './import-light.js';
+import { ssgi } from 'three/addons/tsl/display/SSGINode.js';
+import { packageLighting, roomEnvironment, sunset } from './import-light.js';
+import { candlelight } from './candles.js';
 import { outOf } from '../navigation/items.js';
 import { FOOT, toWorld } from '../shared/kit.js';
 
@@ -80,12 +82,20 @@ function renderPasses(renderer, scene, camera, light) {
   }
   // The outline of a piece of furniture: its shape goes to a small picture, and the edge of that shape gets a color.
   const marks = new THREE.Scene(), mask = new THREE.RenderTarget(8, 8, { depthBuffer: false }), ink = new THREE.MeshBasicNodeMaterial({ color: 0xffffff, side: THREE.DoubleSide }), edge = uniform(new THREE.Color(1, 1, 1)), marked = uniform(0), filled = uniform(0.07);
+  // A clockwise sector clips the existing silhouette during a long press.
+  // xy is the projected object center. zw encodes the sector's half angle.
+  const sweep = uniform(new THREE.Vector4(0,0,0,-2));
   const outline = Fn(() => {
     const out = float(0).toVar();
     If(marked.greaterThan(0), () => {
       const shapeAt = texture(mask.texture), step = vec2(1).div(screenSize).toVar(), most = float(0).toVar();
       for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = i % 2 ? 2.6 : 1.5; most.assign(max(most, shapeAt.sample(screenUV.add(step.mul(vec2(Math.cos(a) * r, Math.sin(a) * r)))).level(0).r)); }
       out.assign(most.sub(shapeAt.sample(screenUV).level(0).r).clamp().add(shapeAt.sample(screenUV).level(0).r.mul(filled)).mul(marked));
+      If(sweep.w.greaterThanEqual(-1), () => {
+        const offset = screenUV.sub(sweep.xy).mul(screenSize);
+        const facing = dot(offset,vec2(sweep.z,sweep.w.negate())).div(max(offset.length(),.001));
+        out.mulAssign(smoothstep(-.015,.015,facing.sub(sweep.w)).mul(.82).add(.18));
+      });
     });
     return out;
   })().toVar();
@@ -137,6 +147,27 @@ function renderPasses(renderer, scene, camera, light) {
   })();
   pipeline.outputNode = vec4(mix(moody(seen.add(glow.rgb)), edge, outline), 1);
   plainPipeline.outputNode = vec4(mix(moody(full.rgb.mul(gain)), edge, outline), 1);
+  // The extra pass reads the lit room, never its own output. Filter the
+  // indirect light and broad occlusion together, without a temporal history
+  // that could trail a moving camera or a door. Keep WebGL on GTAO.
+  const strength = uniform(0), sunRadius = sun.shadow.radius;
+  let indirect, bounce, combined;
+  if (renderer.backend.isWebGPUBackend) {
+    bounce = ssgi(full.getTextureNode(), depth, normal, camera);
+    bounce.useTemporalFiltering = false;
+    bounce.useScreenSpaceSampling.value = false;
+    bounce.radius.value = 1.65;
+    bounce.thickness.value = .24;
+    bounce.giIntensity.value = 2;
+    combined = rtt(vec4(bounce.getGINode().rgb, bounce.getAONode().r));
+    const filtered = denoise(combined, { depth, normal, camera, alpha:true, quality:'quality' }).getTextureNode();
+    // Limit bleeding from bright windows. GTAO already shades tight corners.
+    const indirectLight = filtered.rgb.min(.6).mul(seen.min(1)).mul(.65);
+    const occluded = seen.mul(mix(float(1), filtered.a, .46));
+    const lit = mix(seen, occluded.add(indirectLight), strength);
+    indirect = new THREE.RenderPipeline(renderer);
+    indirect.outputNode = vec4(mix(moody(lit.add(glow.rgb)), edge, outline), 1);
+  }
   // Three runs these passes inside pipeline.render(). Split nested CPU
   // submission time out of the parent pass, including the final composite.
   let probe = null;
@@ -157,6 +188,8 @@ function renderPasses(renderer, scene, camera, light) {
   const passes = [shape, contact, smooth].map(node => [node, node.updateBefore]);
 
   Object.assign(light, { drawThumbnail, shape, full, gain, contact: true, shadows: () => { sun.shadow.needsUpdate = true; } });
+  light.sunset ??= sunset(scene, sun);
+  light.prepareCandles = tour => light.candles ??= candlelight(tour);
   light.mood = (colorless, dim, time = 0, beat = 0, options = {}) => {
     gray.value = colorless; dark.value = dim;
     motion.value = options.motion ?? 0;
@@ -173,6 +206,25 @@ function renderPasses(renderer, scene, camera, light) {
     if (scale) contact.resolutionScale = scale;
     if (light.contact !== !!scale) light.effects(!!scale);
   };
+  light.setDetail = (detail, extra) => {
+    // Keep the sun map and materials. Only change uniforms while fading.
+    // Changing GTAO.samples would recompile that shader.
+    contact.radius.value = .22 + detail * .14;
+    contact.scale.value = 1 + detail * .24;
+    sun.shadow.radius = sunRadius + detail * .65;
+    glow.strength.value = .12 + detail * .045;
+    strength.value = detail;
+    light.indirect = !!(indirect && light.contact && detail > 0);
+    if (!light.indirect) return;
+    renderer.getDrawingBufferSize(size);
+    // Keep one-to-one sampling on smaller screens. Fractional sampling
+    // can produce a fine pattern on an otherwise plain wall.
+    const scale = Math.min(1, Math.sqrt(1.3e6 / (size.x * size.y)));
+    bounce.resolutionScale = scale;
+    combined.setResolutionScale(scale);
+    bounce.sliceCount.value = 2 + Math.round(2 * extra);
+    bounce.stepCount.value = 6 + Math.round(6 * extra);
+  };
   light.effects = on => { light.contact = contactOn = on; for (const [node, work] of passes) node.updateBefore = on ? work : () => false; };
   light.draw = meter => {
     if (marked.value) {
@@ -187,7 +239,8 @@ function renderPasses(renderer, scene, camera, light) {
     meter?.mark('Selection mask');
     if (meter) meter.section(meter.pass);
     probe = meter;
-    try { (light.contact ? pipeline : plainPipeline).render(); }
+    const picture = !light.contact ? plainPipeline : light.indirect ? indirect : pipeline;
+    try { picture.render(); }
     finally { probe = null; }
     if (meter) meter.mark(meter.pass);
   };
@@ -195,15 +248,19 @@ function renderPasses(renderer, scene, camera, light) {
   // Shows the outline of some items, or of nothing.
   let shown = '';
   // strength fades the outline in, and fill is the light on the surface of the piece.
-  light.mark = (items, color = '#ffffff', strength = 1, fill = 0.07) => {
+  light.mark = (items, color = '#ffffff', strength = 1, fill = 0.07, hold = null) => {
     // An item has a group with its meshes. The leaves of a door do too, and a wreath can hang on them.
     const key = items.map(i => `${i.id}${i.shape.key}`).join();
     edge.value.set(color);
     marked.value = items.length ? strength : 0;
     filled.value = fill;
+    if (hold) {
+      const angle = Math.PI * hold.progress;
+      sweep.value.set(hold.x,hold.y,Math.sin(angle),Math.cos(angle));
+    } else sweep.value.w = -2;
     if (key !== shown) { marks.clear(); for (const item of items) item.group.traverse(mesh => { if (!mesh.isMesh || mesh.name === 'door veil') return; const m = new THREE.Mesh(mesh.geometry, ink); m.matrixAutoUpdate = false; m.userData.of = mesh; marks.add(m); }); shown = key; }
     for (const m of marks.children) { m.matrix.copy(m.userData.of.matrixWorld); m.matrixWorldNeedsUpdate = true; }
-    return `${key}${edge.value.getHex()}${marked.value.toFixed(2)}`;
+    return `${key}${edge.value.getHex()}${marked.value.toFixed(2)}${hold?.progress.toFixed(2) ?? ''}`;
   };
 
   // Package lighting has a single exposure for the entire scene.

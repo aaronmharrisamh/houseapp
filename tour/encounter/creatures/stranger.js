@@ -6,9 +6,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const { sin, cos, PI } = Math;
 const ink = '#100e16', wool = '#20212a', satin = '#383743', chalk = '#e1dfd2', skin = '#a9a79d', shadow = '#65575c';
 const oval = (x, y, z, w, h, d, roll = 0, n = 14) =>
-  new THREE.SphereGeometry(1, n, Math.max(6, n * .7 | 0)).scale(w,h,d).rotateZ(roll).translate(x,y,z);
+  new THREE.SphereGeometry(1, Math.ceil(n*1.42), n).scale(w,h,d).rotateZ(roll).translate(x,y,z);
 const line = (radius, ...points) => new THREE.TubeGeometry(
-  new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), points.length * 3, radius, 6);
+  new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), points.length * 4, radius, 9);
 function joint(parent, name, x, y, z) {
   const node = new THREE.Group();
   node.name = name;
@@ -20,7 +20,7 @@ function joint(parent, name, x, y, z) {
 // Sections run from hem to collar. The last two values move the center
 // of a section so the cheeks, chin, shoulders and cuffs can taper.
 function loft(rows, fold = 0) {
-  const points = [], indices = [], n = 36;
+  const points = [], indices = [], n = 62;
   for (const [y, rx, rz, z = 0, x = 0] of rows) {
     const start = points.length / 3;
     for (let i = 0; i < n; ++i) {
@@ -37,7 +37,7 @@ function loft(rows, fold = 0) {
   return g;
 }
 
-export function stranger({ group, paint }) {
+export function stranger({ group, paint, rig }) {
   // Batch fixed shapes by material at each joint.
   const batches = new Map();
   function add(node, tint, ...shapes) {
@@ -79,6 +79,18 @@ export function stranger({ group, paint }) {
       oval(s*.055,.542,.618,.032,.024,.016));
     add(head, '#f5ffff',oval(s*.257,.857,.582,.039,.057,.029));
     add(head, chalk, oval(s*.255,1.043,.47,.274,.052,.071,s*.21));
+    // Pale lower lid, split cheek folds and a pin of reflected light.
+    add(head, '#816b6b',line(.018,[s*.076,.807,.514],[s*.209,.687,.511],[s*.422,.76,.407]),
+      line(.011,[s*.18,.639,.493],[s*.23,.601,.481],[s*.31,.542,.477]));
+    add(head, ink,oval(s*.257,.862,.606,.017,.036,.012));
+    add(head, '#fff9df',oval(s*.25-.009,.882,.618,.012,.013,.008,0,7));
+    add(spine,'#615565',line(.013,[s*.05,.8,.444],[s*.29,1.38,.50],[s*.478,1.78,.48]));
+    // A loose watch chain sags between the waistcoat buttons.
+    for(let i=0;i<7;i++) {
+      const t=i/6;
+      add(spine,'#aa815a',new THREE.TorusGeometry(.037,.008,6,12)
+        .rotateY(i%2 ? .86 : -.16).translate(s*(.071+t*.367),.43-.115*sin(t*PI)+.09*t,.401-t*t*.098));
+    }
     // Individual lank locks over the temples. A second cluster follows the head turn.
     const hair = joint(head,'temple',s*.47,1.32,.06);
     for (let j=0; j<12; ++j) {
@@ -107,14 +119,23 @@ export function stranger({ group, paint }) {
     add(elbow,wool,loft([[-1.5,.155,.17],[-1,.157,.19],[-.23,.206,.226],[.1,.18,.18]],.04));
     add(elbow,chalk,loft([[-1.62,.137,.14],[-1.47,.137,.14]]));
     add(wrist,chalk,oval(0,-.245,0,.182,.286,.105));
+    add(elbow,'#a18158',oval(s*.146,-1.51,.025,.034,.055,.052));
+    add(wrist,shadow,oval(0,-.018,0,.132,.139,.105));
+    for (let i=-1;i<=1;i++) {
+      add(wrist,skin,line(.012,[i*.04,-.07,.071],[i*.07,-.215,.103],[i*.086,-.389,.079]));
+      add(shoe,satin,line(.012,[-.14,-.04,.21+i*.077],[0,.07,.24+i*.077],[.14,-.04,.26+i*.077]));
+    }
     const fingers = [];
     for (let i=0; i<5; ++i) {
       const x = s*(i-2)*.079, len = [.38,.68,.78,.74,.55][i];
       const digit = joint(wrist, 'finger', x, i ? -.395 : -.23, 0);
+      add(wrist,skin,oval(x,digit.position.y+.035,0,.044,.082,.058,0,8));
       digit.rotation.z = (i ? x*1.38 : -.75*s);
       add(digit, chalk, oval(0,-len*.24,0,.034,len*.3,.039,0,9), oval(0,-len*.51,0,.042,.049,.044,0,9));
       const tip = joint(digit, 'knuckle', 0,-len*.5,0);
       add(tip, chalk, line(.026,[0,0,0],[0,-len*.24,.015],[0,-len*.49,.08]));
+      add(tip, shadow, oval(0,-len*.44,.092,.024,.049,.012,0,7));
+      add(tip,skin,oval(0,-len*.49,.08,.026,.034,.028,0,8));
       fingers.push([digit,tip]);
     }
     limbs.push({ s, thigh, shin, shoe, arm, elbow, wrist, fingers, hair });
@@ -124,26 +145,23 @@ export function stranger({ group, paint }) {
     node.add(new THREE.Mesh(shapes.length === 1 ? shapes[0] : mergeGeometries(shapes), paint(tint)));
   }
 
+  rig.posture = {hips:pelvis,chest:spine,neck};
+  rig.heads = [{ head, eye: .86 }];
+  rig.arms = limbs.map(({s,arm,elbow,wrist,fingers}) => ({s,arm,elbow,wrist,curls:fingers.map(pair=>pair[1])}));
+  rig.legs = limbs.map(({s,thigh,shin,shoe}) => ({s,thigh,shin,ankle:shoe,x:s*.36,sole:.295}));
+
   return (time, reveal, stride, phase, flinch = 0) => {
     const breath = sin(time*2.1), sway = sin(phase)*stride;
-    pelvis.position.y = 3.54 - .136*stride*sin(phase)**2;
+    pelvis.position.y = 3.53 - .16*stride*sin(phase)**2;
     pelvis.rotation.y = -.115*sway;
     spine.rotation.set(.053+.019*breath+.07*stride,.23*sway,.034*sway);
     neck.rotation.x = .36*(1-reveal) - .11 + .04*breath;
     head.rotation.set(.06*cos(time*1.8)-.09*flinch, -.104*sway+.057*sin(time), -.31+.103*sin(time*1.48)+flinch*.18);
     jaw.rotation.x = -.065-.38*reveal-.056*breath-.11*flinch;
-    for (const { s, thigh, shin, shoe, arm, elbow, wrist, fingers, hair } of limbs) {
-      // Aim the shin at a planted ankle for half the cycle, then lift the foot.
-      const lift = stride*Math.max(0,s*cos(phase))**2;
-      const reach = s*.9*stride*Math.asin(.996*sin(phase))/Math.asin(.996);
-      const down = pelvis.position.y - .3 - .34*lift;
-      const bend = Math.acos(Math.min(1, (down*down+reach*reach-1.66**2-1.59**2)/(2*1.66*1.59)));
-      thigh.rotation.x = -Math.atan2(reach,down) - Math.atan2(1.59*sin(bend),1.66+1.59*cos(bend));
-      shin.rotation.x = bend;
-      shoe.rotation.x = -thigh.rotation.x-bend-.09*lift;
+    for (const { s, arm, elbow, wrist, fingers, hair } of limbs) {
       hair.rotation.z = .095*s*cos(time*2.1)+.057*sway;
       arm.rotation.set(.26*s*sway-.12-.12*reveal,0,s*(.084+.024*breath+.06*flinch));
-      elbow.rotation.x = -.14-.1*stride*(1-s*sin(phase-.55))-.27*flinch;
+      elbow.rotation.set(-.14-.1*stride*(1-s*sin(phase-.55))-.27*flinch,0,0);
       wrist.rotation.set(.19+.09*sin(time*2.6+s),s*.24,s*.11);
       for (const [i,[digit,tip]] of fingers.entries()) {
         digit.rotation.x = -.12-.09*sin(time*2+i*.8+s)-.18*flinch;

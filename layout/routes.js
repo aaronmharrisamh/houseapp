@@ -1,5 +1,6 @@
 import { inside, prepareHouse, wallLine } from '../v001/house.js';
 import { RADIUS, Walker } from '../v001/walk.js';
+import { movingDoorPlan, addThresholds } from './door-sites.js';
 import { addSillColliders } from './walls.js';
 
 // A verification walk has a fixed set of obstacles. Cache the candidates near
@@ -28,9 +29,10 @@ class CheckWalker extends Walker {
 
 // Keep the wall spans identical to V001 structure.js without allocating a mesh.
 // routes.mjs compares them with the spans the renderer actually produces.
-export function makeWalker(data, furnished = true) {
+export function makeWalker(data, furnished = true, { movingDoors = false } = {}) {
   const house = prepareHouse(data), blocks = [];
-  for (const level of house.levels) for (const wall of level.walls) {
+  const {levels, doorways} = movingDoors ? movingDoorPlan(house) : house;
+  for (const level of levels) for (const wall of level.walls) {
     if (wall.passable) continue;
     const line = wallLine(wall);
     const [bottom, a, b = a] = wall.z ?? [level.z, wall.kind === 'rail' ? level.z + 3 : level.top];
@@ -46,12 +48,18 @@ export function makeWalker(data, furnished = true) {
     }
     span(start, line.length, bottom);
   }
-  addSillColliders(house, blocks);
+  addSillColliders({ ...house, levels }, blocks);
   for (const group of data.groups) {
     const furniture = group.kind === 'furniture' || group.kind === 'decoration';
     for (const b of group.blocks) blocks.push({ ...b, itemId:group.name, furniture, off:furniture && !furnished });
   }
-  return new CheckWalker(house, blocks);
+  const walker = new CheckWalker(house, blocks);
+  if (movingDoors) {
+    for (const room of house.rooms) if (room.closed && room.closet)
+      walker.floors.push({poly:room.poly, holes:room.floorHoles, z:room.level.z});
+    addThresholds(walker, doorways);
+  }
+  return walker;
 }
 
 // Probe the failed position or entrances to the target with the same body as

@@ -92,6 +92,8 @@ export function validateHouse(p) {
       for (const o of w.open ?? []) {
         const sill = o.sill ?? 0;
         if (o.leaves !== undefined) check([1,2].includes(o.leaves), 'door leaves');
+        if (o.scarePoints !== undefined) check(o.k === 'door' && list(o.scarePoints, 8) &&
+          o.scarePoints.every(point => vector(point, 2)), 'scarePoints in ' + w.id + '. Use up to 8 [x,y] points in feet on a door');
         check(++openings <= 1500 && ['door','window','opening'].includes(o.k) && vector(o.at, 2) && o.at[0] >= start - .001
           && o.at[1] > o.at[0] && o.at[1] <= start + span + .001 && number(sill) && number(o.head) && o.head > sill
           && o.head <= l.top - l.z + .5 && (!o.style || text(o.style)) && (o.k !== 'door' || text(o.style)), 'an opening in ' + w.id);

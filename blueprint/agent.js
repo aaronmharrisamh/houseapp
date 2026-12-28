@@ -12,7 +12,7 @@ import {expand} from './stock.js';
 import {readPackage,validateHouse} from '../v001/package.js';
 import {walkHouse} from '../layout/routes.js';
 
-const help=`Open Let AI Build the Home. Follow the four phases in the AI instructions.
+const help=`Open AI Studio. Follow the four phases in the AI instructions.
 Use the three optional inspection passes for a detailed review.
 Use house or listing evidence. Label estimates and leave private reference images out.
 Read the property section of the draft schema. Use HouseBuilder.geometry() in Studio.

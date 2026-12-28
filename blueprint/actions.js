@@ -56,7 +56,7 @@ export function furnitureControls(furniture) {
     if(!spec)continue;
     const {p,box,action}=spec;
     let on=false;
-    controls.push({label:p.id+' · '+box.id,type:action.type,toggle(){
+    controls.push({mesh,get active(){return on;},label:p.id+' · '+box.id,type:action.type,toggle(){
       on=!on;
       setPose(mesh,spec,on);
       return on;

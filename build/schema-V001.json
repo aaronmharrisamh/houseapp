@@ -144,6 +144,7 @@
     "opening": {
       "type": "object", "required": ["k", "at", "head"],
       "if": { "properties": { "k": { "const": "door" } } }, "then": { "required": ["style"] },
+      "else": { "not": { "required": ["scarePoints"] } },
       "properties": {
         "k": { "enum": ["door", "window", "opening"] },
         "at": { "$ref": "#/$defs/pair" },
@@ -151,6 +152,7 @@
         "sill": { "type": "number" },
         "style": { "type": "string" },
         "leaves": { "enum": [1, 2] },
+        "scarePoints": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/pair" }, "description": "Optional floor points in feet on the level of this door." },
         "hinge": { "enum": ["lo", "hi"] },
         "into": { "enum": ["+x", "-x", "+y", "-y"] }
       }

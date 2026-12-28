@@ -17,7 +17,7 @@ import { addFile, recall } from '../tour/navigation/own.js';
 import { parts } from './parts.js';
 import { Picker } from '../tour/navigation/pick.js';
 import { Rooms } from '../tour/navigation/rooms.js';
-import { Scare } from '../tour/encounter/scare.js';
+import { Scare, scaresEnabled } from '../tour/encounter/scare.js';
 import { FrameBudget, contactScale } from '../tour/metrics/budget.js';
 import { Profiler } from '../tour/metrics/profiler.js';
 import { Stranger } from '../tour/encounter/stranger.js';
@@ -39,6 +39,7 @@ import { makeCopies } from '../tour/copies.js';
 import { makeWelds } from '../tour/weld.js';
 import { plantTrees } from '../tour/trees.js';
 import { simpleSurfaces } from '../tour/lighting/easy.js';
+import { Feedback } from '../tour/controls/feedback.js';
 import { Interface } from '../tour/controls/ui.js';
 import { MobileControls, compact } from '../tour/controls/mobile.js';
 
@@ -87,6 +88,8 @@ export async function start(entry) {
   await loading.paint();
   let furnished = true;
   const light = makeLight(renderer, scene, camera, house, { fixed: structure, furniture });
+  const visit = visitMode(location.search);
+  if (!calm && scaresEnabled(visit)) light.prepareCandles({scene,camera,house,walker,doors});
   const trees = plantTrees(scene, structure, house, light.sun);
   const roomsOf = roomFinder(house), copies = makeCopies(scene, imported.objects, roomsOf);
   const mirrors = makeMirrors(scene, items, house);
@@ -128,22 +131,22 @@ export async function start(entry) {
     surfaces.request(level === 'sd' && simple);
     page.dataset.quality = shadowScale ? level : 'low';
   };
-  function configure() {
+  function configure(fadeFrom = 0) {
     const limit = level === 'sd' ? levels.low : levels[level] ?? levels.high;
     baseRatio = Math.min(devicePixelRatio, limit.ratio, Math.sqrt(limit.pixels / (width * height)));
     const pixels = Math.floor(width * baseRatio) * Math.floor(height * baseRatio);
-    budget.reset(pixels, level, !surfaces.failed);
+    budget.reset(pixels, level, !surfaces.failed, fadeFrom);
     if (automaticMode(level)) applyResolution(budget.current);
     else applyResolution({ sceneScale: 1, shadowScale: level === 'low' ? 0 : contactScale(pixels * (level === 'medium' ? 3 : 1)) });
   }
   const setQuality = name => {
     if (!validMode(name) || name === level) return;
     level = name;
-    configure();
+    configure(automaticMode(name) && light.contact ? budget.detail : 0);
     tour.ui.corner.syncQuality();
     const notice = {
       sd: 'SD on · Target 60 FPS',
-      auto: 'HD on · Target 30 FPS. Switch to SD if movement feels slow.',
+      auto: 'HD on · Target 30 FPS. Lighting improves at rest.',
       high: 'High quality · Switch to SD if movement feels slow.',
       medium: 'Medium quality', low: 'Low quality'
     };
@@ -156,9 +159,12 @@ export async function start(entry) {
     height = canvas.clientHeight;
     density = devicePixelRatio;
     configure();
-    controls.fit(width / height);
+    if (window.tour?.feedbackProjection) window.tour.feedbackProjection();
+    else controls.fit(width / height);
     if (window.tour?.ui?.photo) tour.ui.placePhoto();
   };
+  document.addEventListener('visibilitychange', () => { budget.resetView(); budget.gap(); });
+  new ResizeObserver(resize).observe(canvas);
   resize();
 
   // Hides or shows all the furniture. A person can walk through a place that is empty.
@@ -216,7 +222,7 @@ export async function start(entry) {
     meter?.mark('Door fading');
     items.look(p);
     imported.updateFurniture(walker);
-    updateLamps(camera);
+    updateLamps(camera, tour.scare?.dusk);
     meter?.mark('Furniture fading');
     tour.welds?.begin();
     const drawn = performance.now();
@@ -236,25 +242,26 @@ export async function start(entry) {
     meter?.mark('Moving furniture');
     const of = tour.ui.marked();
     meter?.mark('Pointer picking');
-    marked = light.mark(of.items, of.color, of.strength, of.fill);
+    marked = light.mark(of.items, of.color, of.strength, of.fill, of.sweep);
     rings = tour.ui.marker.step(seconds, controls.keys.size || controls.pad[0] || controls.pad[1] || controls.mouseLocked ? null : tour.ui.spot, controls.goal);
     meter?.mark('Selection and markers');
     rings += tour.scare.step(seconds);
     meter?.mark('Encounter');
-    rings += stranger.step(seconds, camera);
+    rings += stranger.step(seconds, camera, tour);
     meter?.mark('Character animation');
     // The sun shines through a door that opens to the outside.
     const clock = !tour.calm && !document.hidden && !tour.ui.welcoming && !tour.ui.touring;
-    if (!tour.ui.photo?.openDoors && doors.step(seconds, walker, clock).some(d => d.outside) && turnOf++ % 3 === 0) light.shadows();
+    if (!tour.ui.photo?.openDoors && doors.step(seconds, walker, clock && (!tour.scare.doorSearch || tour.scare.searchClock), tour.scare.doorSearch).some(d => d.outside) && turnOf++ % 3 === 0) light.shadows();
     meter?.mark('Door movement');
     tour.ui.step(seconds, meter);
     rings += tour.ui.measure.floor.step();
+    rings += tour.ui.mobile?.grid?.step() ?? 0;
     meter?.mark('Interface and tour');
   };
   // The page draws at most each 11 ms, and it does not draw when nothing changes. So a still view needs no power.
   // tour.shutter is a function that gets the next picture, for a photo. three.js draws the rooms only one time for each
   // refresh of the screen, so the photo must come from this loop.
-  let last = performance.now(), still = 0, state = '';
+  let last = performance.now(), still = 0, state = '', lastView = '';
   function resume(now) {
     // The compositor can discard a stationary frame without a resize.
     state = '';
@@ -277,7 +284,7 @@ export async function start(entry) {
   }
   function frame(now) {
     const seconds = (now - last) / 1000;
-    if (tour.hold || tour.changing) { profiler.gap(); budget.gap(); return; }
+    if (tour.hold || tour.changing) { profiler.gap(); budget.resetView(); budget.gap(); return; }
     if (seconds < 0.011) return;
     last = now;
     if (profiler.recording) meter = profiler.begin(now);
@@ -286,18 +293,32 @@ export async function start(entry) {
     if (items.dirty.size && !items.busy && now - items.touched > 200 && items.settle()) still = 0;
     if (tour.welds?.step()) still = 0;
     meter?.mark('Furniture batching');
-    const c = camera, next = [light.tracer.version, tour.visibility?.version, trees.version, tour.welds?.version, surfaces.active, ...light.gain.value.toArray(), items.moves, walker.ghost, doors.version, marked, rings, ...c.position, ...c.quaternion, c.fov, level, resolution.shadowScale, canvas.width, canvas.height, furnished, light.sun.shadow.needsUpdate].join();
+    // A marker or a toast can animate without moving the camera. Keep those
+    // changes out of the rest clock, but redraw them as before.
+    const view = [...camera.position, ...camera.quaternion, camera.fov, items.moves, doors.version, furnished].join();
+    const automatic = automaticMode(level) && page.dataset.ready && !document.hidden && !tour.ui.welcoming && !tour.shutter;
+    const moving = view !== lastView || controls.keys.size || controls.dragging ||
+      controls.pad.some(Boolean) || controls.lookPad.some(Boolean) || mover.hold || tour.scare.scene;
+    if (!tour.shutter) budget.updateView(now, !automatic || moving);
+    lastView = view;
+    const next = [view, light.tracer.version, tour.visibility?.version, trees.version, tour.welds?.version, surfaces.active, ...light.gain.value.toArray(),
+      walker.ghost, marked, rings, level, budget.detail, resolution.shadowScale, canvas.width, canvas.height, light.sun.shadow.needsUpdate].join();
     still = next === state ? still + 1 : 0;
     state = next;
-    if (still > 8 && !tour.shutter) { budget.gap(); meter = null; return; }
+    if (still > 8 && !tour.shutter) {
+      if (still === 9) budget.gap();
+      meter = null;
+      return;
+    }
     meter?.mark('Scene changes');
     // For a photo, one picture has no rings and no outline. The page must copy it before the browser shows the next one.
     if (tour.shutter) { tour.ui.marker.hide(); light.mark([]); }
-    const automatic = automaticMode(level) && !document.hidden && !tour.ui.welcoming && !tour.shutter;
     if (automatic) {
-      // While the new shaders compile, keep the full finishes responsive.
-      if (budget.draw(now)) applyResolution(budget.current);
+      const changed = budget.draw(now);
+      const frame = budget.frame;
+      if (changed || frame.shadowScale !== resolution.shadowScale) applyResolution(frame);
     } else if (automaticMode(level)) budget.gap();
+    light.setDetail(budget.detail, budget.extra);
     meter?.mark('Adaptive quality');
     if (automatic || meter) profiler.beginDraw(now);
     tour.draw();
@@ -306,10 +327,13 @@ export async function start(entry) {
     meter?.mark('Photo capture');
     if (meter) { meter.finish(); meter = null; }
   }
-  tour.scare = new Scare(tour, visitMode(location.search));                   // before the interface, because Esc ends a scare first
+  tour.scare = new Scare(tour, visit);                   // before the interface, because Esc ends a scare first
   tour.ui = new Interface(tour);
+  tour.feedback = new Feedback(tour,entry.data);
   tour.library = installLibrary(tour, entry);
   tour.ui.mobile = new MobileControls(tour);
+  // Populate the saved-view badge without delaying the walkthrough.
+  tour.feedback.ready().catch(()=>{});
   document.title = entry.data.name + " | Aaron's House Viewer";
   tour.ui.furniture = furnished;
   tour.toolbox.sync();
@@ -396,9 +420,21 @@ async function warmUp(tour, mirrors, scene) {
   for (const o of meshes) o.frustumCulled = true;
   for (const ring of rings) ring.visible = false;
   tour.showAll = false;
-  tour.hold = hold;
   controls.settle();
   controls.look();
+  // Warm the optional composite behind the loading screen. Driver setup
+  // on its first draw would otherwise interrupt the one-second fade.
+  if (tour.adaptive() && tour.renderer.backend.isWebGPUBackend) {
+    await frame();
+    tour.light.setDetail(1, 0);
+    try {
+      tour.draw();
+      await tour.renderer.backend.device.queue.onSubmittedWorkDone();
+    } finally {
+      tour.light.setDetail(0, 0);
+    }
+  }
+  tour.hold = hold;
   await frame();
   tour.draw();
 }

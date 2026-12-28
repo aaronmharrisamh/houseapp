@@ -14,6 +14,37 @@ const WALK = 5.5, FAST = 10, STILL = 5;                    // feet each second, 
 const GRAVITY = 32.2, JUMP = 1.65, CROUCH = 2.15;         // feet and seconds
 const BRAKE = 8;                                          // feet per second squared
 const RAD = Math.PI / 180, calm = matchMedia('(prefers-reduced-motion: reduce)');
+const LOOK_KEY = 'houseapp-controls';
+const DEFAULT_LOOK = {
+  desktop: { invertX: false, invertY: false, portrait: 1.4, landscape: 1.2 },
+  mobile: { invertX: true, invertY: false, portrait: 1.4, landscape: 1.2 },
+  sticks: { swapSticks: false, invertStickY: false, analog: false, moveSensitivity: 1, lookSensitivity: 1, stickSize: 100 }
+};
+
+function savedLook() {
+  const settings = structuredClone(DEFAULT_LOOK);
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOOK_KEY));
+    if (!saved || typeof saved !== 'object') return settings;
+    // The previous shared switch was on by default, even in saves that only
+    // changed stick size. Keep it for swipes and start mouse look uninverted.
+    const { invertY, portrait, landscape } = saved;
+    const profiles = saved.mobile || saved.desktop || saved.sticks ? saved :
+      { mobile: saved, desktop: { invertY, portrait, landscape }, sticks: saved };
+    for (const [group, profile] of Object.entries(settings)) {
+      for (const key of Object.keys(profile)) {
+        const value = profiles[group]?.[key];
+        if (typeof profile[key] === 'boolean') {
+          if (typeof value === 'boolean') profile[key] = value;
+        } else if (Number.isFinite(value)) {
+          if (key === 'stickSize') profile[key] = THREE.MathUtils.clamp(Math.round(value), 70, 100);
+          else if (value >= .5 && value <= 2) profile[key] = Math.round(value * 10) / 10;
+        }
+      }
+    }
+  } catch { /* Storage may be unavailable or contain an older format. */ }
+  return settings;
+}
 
 // ---- The field of view ----------------------------------------------------------------
 
@@ -36,6 +67,9 @@ export class Controls {
   vertical = 0;
   travel = new TouchTravel();
   pad = [0, 0];          // horizontal and forward input, independent of held keys
+  lookPad = [0, 0];      // right and up, at most one unit of deflection
+  lookSettings = savedLook();
+  pointerDevice = 'desktop';
 
   constructor(canvas, walker, camera, picker) {
     Object.assign(this, { canvas, walker, camera, picker });
@@ -110,6 +144,27 @@ export class Controls {
     this.onInput?.();
   }
 
+  lookDevice(pointerType) {
+    if (this.mouseLocked) return 'desktop';
+    if (!pointerType) return matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop';
+    return pointerType === 'touch' || pointerType === 'pen' ? 'mobile' : 'desktop';
+  }
+
+  setLookSettings(group, changes = DEFAULT_LOOK[group]) {
+    Object.assign(this.lookSettings[group], changes);
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify(this.lookSettings)); } catch { /* Session only. */ }
+  }
+
+  aimPad(right, up) {
+    if (right || up) {
+      if (this.locked) return;
+      this.onUser?.();
+      this.steer = false;
+      this.spin = this.drift = [0, 0];
+    }
+    this.lookPad = [right, up];
+  }
+
   // The point of the screen that the controls use, from -1 to 1. With a locked mouse it is the middle.
   spot(e = this.pointer) {
     if (this.mouseLocked) return [0, 0];
@@ -154,7 +209,13 @@ export class Controls {
     if (this.grab) { if (this.far > STILL || this.grab.started) this.grab.drag(e); if (!this.mouseLocked) return; }
     if (this.button === 1 && !this.mouseLocked) { if (this.far > STILL) { this.onUser?.(); this.stopWalk(); this.pull(e, dx, dy); } return; }
     if (!this.mouseLocked && !down) return;
-    // Standard mouse look: right turns to the right, and up looks up.
+    // Follow the input even on a hybrid device. A flick keeps the profile
+    // of its drag after release. Hovering or resizing cannot change it.
+    const device = this.lookDevice(e.pointerType);
+    if (this.pointerDevice !== device) {
+      this.spin = this.drift = [0, 0];
+      this.pointerDevice = device;
+    }
     const turn = this.camera.fov / this.canvas.clientHeight * 1.35 * this.sensitivity;
     if (this.dream && !calm.matches) {
       // Mouse displacement adds angular velocity. Friction integrates the
@@ -168,7 +229,13 @@ export class Controls {
     if (this.trail.length > 12) this.trail.shift();
     if (this.far > STILL) { this.onUser?.(); this.steer = false; }         // a person can look around during a walk
   }
-  turnBy(yaw, pitch) { this.yaw += yaw; this.pitch = Math.max(-85, Math.min(85, this.pitch + pitch)); }
+  // Only manual camera input comes through here. Walking, tours and furniture
+  // use world directions, independent of how a visitor prefers to look.
+  turnBy(yaw, pitch, device = this.pointerDevice, invertY = this.lookSettings[device].invertY) {
+    const { invertX, portrait, landscape } = this.lookSettings[device];
+    this.yaw += (invertX ? -yaw : yaw) * (this.shape > 1 ? landscape : portrait);
+    this.pitch = THREE.MathUtils.clamp(this.pitch + (invertY ? -pitch : pitch), -85, 85);
+  }
 
   up(e) {
     if (e.button !== this.button) return;
@@ -283,7 +350,7 @@ export class Controls {
   stance(dt) {
     const w = this.walker;
     this.floor += (w.z - this.floor) * Math.min(1, dt * 10);
-    const target = this.touchDuck || this.keys.has('KeyC') ? CROUCH : 0;
+    const target = this.keys.has('KeyC') ? CROUCH : 0;
     w.duck += (target - w.duck) * (1 - Math.exp(-dt * 14));
     if (Math.abs(target - w.duck) < 0.001) w.duck = target;
     if (this.vertical || w.lift) {
@@ -372,6 +439,13 @@ export class Controls {
       this.turnBy(this.spin[0] * seconds, this.spin[1] * seconds);
       this.spin = this.spin.map(v => { v *= Math.exp(-seconds * 10.5); return Math.abs(v) < 0.8 ? 0 : v; });
     }
+    // Stick deflection sets a rate, so a held thumb keeps turning between events.
+    const [right, up] = this.lookPad;
+    if (right || up) {
+      const { lookSensitivity, invertStickY } = this.lookSettings.sticks;
+      const rate = seconds * lookSensitivity / this.zoom;
+      this.turnBy(right * 90 * rate, up * 72 * rate, 'mobile', invertStickY);
+    }
     if (this.keys.has('ArrowLeft')) this.yaw -= 90 * seconds;
     if (this.keys.has('ArrowRight')) this.yaw += 90 * seconds;
     let [side, ahead] = this.pad;
@@ -380,7 +454,7 @@ export class Controls {
     const a = this.yaw * RAD, factor = this.ability * (1 - 0.48 * walker.duck / CROUCH), top = (this.fast ? FAST : WALK) * factor;
     let want = [0, 0], onPath = false;
     if (side || ahead) {
-      const n = top / Math.hypot(side, ahead);
+      const n = top / Math.max(1, Math.hypot(side, ahead));
       want = [(Math.sin(a) * ahead + Math.cos(a) * side) * n, (Math.cos(a) * ahead - Math.sin(a) * side) * n];
     } else if (this.path?.length) {
       const [x, y] = this.path[0], dx = x - walker.x, dy = y - walker.y, d = Math.hypot(dx, dy);

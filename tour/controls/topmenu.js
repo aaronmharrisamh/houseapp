@@ -22,14 +22,19 @@ export class TopMenu {
   constructor(tour) {
     this.tour = tour;
     const one = (names, now, act) => names.map(([id, name]) => ({ name, act: () => act(id), on: now() === id }));
+    const display = () => [
+      { name: 'Theme', list: one([['auto', 'Same as this PC'], ['dark', 'Dark'], ['light', 'Light']], theme, setTheme) },
+      { name: 'Quality', list: one([['sd', 'SD · Automatic (60 FPS)'], ['auto', 'HD · Automatic (30 FPS)'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], tour.quality, tour.setQuality) }
+    ];
     // Each menu gives its lines when it opens, from the interface at that moment. null is a thin line between two groups.
+    this.goHome = () => location.assign(visitURL('?'));
     this.menus = [
       ['File', () => [
-        { name: 'Home', act: () => location.assign(visitURL('?')) },
+        { name: 'Home', act: this.goHome },
         { name: 'Houses', act: () => tour.library.open() },
-        { name: 'Edit with AI', act: () => {
+        { name: 'Open in AI Studio', act: () => {
           if (tour.library.key.startsWith('temporary-')) {
-            tour.ui.message('This visit is temporary. Save the house file, then open it in House Studio.');
+            tour.ui.message('This visit is temporary. Save the house file, then open it in AI Studio.');
             return;
           }
           const url = visitURL('?studio');
@@ -52,8 +57,7 @@ export class TopMenu {
           { name: 'Controls at the bottom', act: () => ui.guide.show(!ui.guide.shown), on: ui.guide.shown }
         ]),
         null,
-        { name: 'Theme', list: one([['auto', 'Same as this PC'], ['dark', 'Dark'], ['light', 'Light']], theme, setTheme) },
-        { name: 'Quality', list: one([['sd', 'SD · Automatic (60 FPS)'], ['auto', 'HD · Automatic (30 FPS)'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], tour.quality, tour.setQuality) },
+        ...display(),
         { name: 'FPS profiler', act: () => tour.profiler.toggle(), on: tour.profiler.open, keys: 'F8' },
         { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() },
         { name: 'Automatic doors', act: () => {
@@ -69,11 +73,34 @@ export class TopMenu {
         { name: 'Furniture collisions', act: () => ui.toggleGhost(), on: !tour.walker.ghost },
         { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() },
         { name: 'Jump scares', act: () => tour.scare.set(!tour.scare.on), on: tour.scare.on },
-        ...(tour.scare.on ? [{ name: 'New door search', act: () => tour.scare.newSearch(), sign: 'door' }] : []),
+        ...(tour.scare.on ? [
+          { name: 'Jump scare mode', list: one([['first', 'First Time'], ['random', 'Not Always There']],
+            () => tour.scare.mode, mode => tour.scare.selectMode(mode)) },
+          { name: 'New door search', act: () => tour.scare.newSearch(), sign: 'door' }
+        ] : []),
       ]],
       ['Tour', ui => [{ name: 'Start the guided tour', act: () => ui.startTour(0) }, { name: 'Start from here', act: () => ui.startTour(ui.nearestStop()) }, ...(ui.touring ? [{ name: 'End the tour', act: () => ui.endTour(), keys: 'Esc' }] : [])]],
+      ['Settings', ui => [
+        { name: 'Controls', sign: 'settings', act: e => this.showControls(e?.pointerType) },
+        null, ...display(),
+        { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() }
+      ]],
       ['Help', ui => [{ name: 'Controls', act: () => ui.welcome() }, { name: 'About', act: () => this.about() }]],
     ];
+    this.settings = document.getElementById('control-settings');
+    for (const button of this.settings.querySelectorAll('[data-profile]')) {
+      button.onclick = () => this.selectControls(button.dataset.profile);
+    }
+    this.settings.onkeydown = e => e.stopPropagation();
+    this.settings.oninput = ({ target }) => {
+      const value = target.type === 'checkbox' ? target.checked : target.valueAsNumber;
+      tour.controls.setLookSettings(this.controlGroup, { [target.name]: value });
+      this.syncControls();
+    };
+    this.settings.querySelector('[data-defaults]').onclick = () => {
+      tour.controls.setLookSettings(this.controlGroup);
+      this.syncControls();
+    };
     this.plan = document.getElementById('plan');
     this.file = make('input', { type: 'file', accept: '.json,.glb', hidden: true, onchange: async () => { for (const f of this.file.files) await tour.openFile(f); this.file.value = ''; } });
     this.title = make('span');
@@ -135,7 +162,7 @@ export class TopMenu {
     } else {
       // The menu at the side waits a moment, because the way to it can go over a different line.
       if (!deep) b.addEventListener('pointerenter', () => { clearTimeout(this.later); this.later = setTimeout(() => { this.more.hidden = true; for (const o of this.list.children) o.removeAttribute('aria-expanded'); }, 320); });
-      b.onclick = () => { this.closeList(); this.down(false); this.tour.canvas.focus({ preventScroll: true }); sound('tap'); act(); };
+      b.onclick = e => { this.closeList(); this.down(false); this.tour.canvas.focus({ preventScroll: true }); sound('tap'); act(e); };
     }
     return b;
   }
@@ -160,6 +187,53 @@ export class TopMenu {
   togglePlan() {
     if (this.tour.ui.mobile?.active) return this.tour.ui.mobile.showPlan();
     this.plan.hidden = !this.plan.hidden;
+  }
+  selectControls(group) {
+    this.controlGroup = group;
+    for (const button of this.settings.querySelectorAll('[data-profile]')) {
+      const selected = button.dataset.profile === group;
+      button.setAttribute('aria-pressed', selected);
+      button.autofocus = selected;
+    }
+    for (const panel of this.settings.querySelectorAll('fieldset')) {
+      panel.hidden = panel.hasAttribute('data-stick-panel') !== (group === 'sticks');
+    }
+    this.settings.querySelector('[data-defaults]').textContent = 'Reset ' + group;
+    this.syncControls();
+  }
+  syncControls() {
+    const settings = this.tour.controls.lookSettings[this.controlGroup];
+    for (const input of this.settings.querySelectorAll('fieldset:not([hidden]) input')) {
+      const value = settings[input.name];
+      if (input.type === 'checkbox') input.checked = value;
+      else {
+        input.value = value;
+        const label = input.name === 'stickSize' ? value + '%' : value.toFixed(1) + '×';
+        input.setAttribute('aria-valuetext', label);
+        input.closest('label').querySelector('output').value = label;
+      }
+    }
+    if (this.controlGroup === 'sticks') {
+      this.tour.ui.mobile?.syncSticks();
+      this.settings.querySelector('[data-sides]').textContent = settings.swapSticks ? 'Look left · Move right' : 'Move left · Look right';
+      this.settings.querySelector('[data-mode]').textContent = settings.analog ? 'Free direction and speed' : 'Eight directions';
+      this.settings.querySelector('[data-stick-direction]').textContent = settings.invertStickY ? 'Push up to look down' : 'Push up to look up';
+      return;
+    }
+    const mobile = this.controlGroup === 'mobile';
+    this.settings.querySelector('[data-direction]').textContent = mobile ? 'Touch and look stick' : 'Mouse and trackpad';
+    this.settings.querySelector('[data-horizontal]').textContent =
+      (mobile ? 'Swipe or push right' : 'Move right') + (settings.invertX ? ' to look left' : ' to look right');
+    this.settings.querySelector('[data-vertical]').textContent =
+      (mobile ? 'Swipe up' : 'Move up') + (settings.invertY ? ' to look down' : ' to look up');
+  }
+  showControls(pointerType) {
+    const { controls } = this.tour;
+    if (controls.mouseLocked) controls.lock(false);
+    controls.keys.clear();
+    controls.release();
+    this.selectControls(controls.lookDevice(pointerType));
+    this.settings.showModal();
   }
   about() {
     const api = this.tour.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';

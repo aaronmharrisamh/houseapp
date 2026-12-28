@@ -8,6 +8,7 @@ import {createScene} from './scene.js';
 import {exposeBlueprint} from '../blueprint/agent.js';
 import {makeAgent} from './agent.js';
 import {references} from './reference.js';
+import {editDoorPoints} from './door-points.js';
 import {drawPlan} from './plan.js';
 import {diagnosis,diagnosticReport} from './diagnostics.js';
 import {pasteMenu,transferFile} from '../blueprint/clipboard.js';
@@ -349,6 +350,13 @@ export async function init(initial) {
   });
   $('copyNotes').onclick=()=>copyFrom($('notes'),$('noteNotice'));
   $('levels').onchange=roomList;
+  $('scareEditor').onclick=task(()=>{
+    const house=current(), version=revision;
+    editDoorPoints(house,source,$('levels').value,furniture,async draft=>{
+      if (current()!==house || revision!==version) throw Error('The house changed. Reopen Jump scare points.');
+      await load(draft,true);
+    });
+  });
   document.addEventListener('paste',task(pasteScript));
   pasteMenu(file=>open(file,true),text=>problem(Error(text)));
   $('discard').onclick=clearInput;

@@ -158,7 +158,8 @@ export class Profiler extends FrameCapture {
     fields.route.textContent = s.routes.mainMs ? number(s.routes.mainMs.max) + ' ms' : '—';
     fields.cpu.textContent = metrics.cpuMs ? metrics.cpuMs.average.toFixed(1) + ' ms' : '—';
     fields.gpu.textContent = metrics.passMs ? metrics.passMs.average.toFixed(1) + ' ms' : this.unsupported ? 'N/A' : '—';
-    fields.late.textContent = frames ? (100 * s.overTarget / frames).toFixed(1) + '% over ' + s.targetMs.toFixed(2) + ' ms' : 'ms';
+    const target = s.resolutions.some(run => run.targetMs !== s.targetMs) ? 'target' : s.targetMs.toFixed(2) + ' ms';
+    fields.late.textContent = frames ? (100 * s.overTarget / frames).toFixed(1) + '% over ' + target : 'ms';
     const peak = Math.max(1, ...s.histogram.map(bin => bin.count));
     this.bars.forEach((bar, i) => {
       const { label, count, upperMs, minFps, maxFps } = s.histogram[i];

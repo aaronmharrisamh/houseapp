@@ -37,17 +37,26 @@ export class Corner {
     this.progress.setAttribute('role', 'status');
     this.progress.setAttribute('aria-atomic', 'true');
     const count = document.createElement('strong');
-    this.progress.append(icon('door'), 'Doors Checked ', count);
+    const label = document.createTextNode('Doors Checked ');
+    this.progress.append(icon('door'), label, count);
     // The speaker and the search shortcut share the master audio setting.
     this.audio = button(() => this.toggleSound());
     this.audio.id = 'sound-toggle';
     const quick = this.audio.cloneNode();
     quick.id = 'search-sound';
     quick.onclick = this.audio.onclick;
-    this.progress.append(quick);
+    const restart = document.createElement('button');
+    restart.type = 'button';
+    restart.className = 'new-search';
+    restart.textContent = 'New search';
+    restart.onclick = () => {
+      tour.scare.newSearch();
+      tour.canvas.focus({ preventScroll:true });
+    };
+    this.progress.append(restart, quick);
     this.toggleSound = () => {
       setSound(!soundOn());
-      if (!soundOn()) tour.scare.score.stop();
+      if (!soundOn()) { tour.scare.score.stop(); tour.scare.music.stop(); }
       syncAudio();
       tour.ui.toasts.show(soundOn() ? 'Sound on' : 'Sound off', { key:'sound', sign:soundOn() ? 'speaker' : 'muted' });
     };
@@ -58,12 +67,33 @@ export class Corner {
       }
     };
     syncAudio();
-    document.body.append(this.progress);
+    this.goal = document.createElement('div');
+    this.goal.id = 'search-goal';
+    this.goal.className = 'glass';
+    this.goal.hidden = true;
+    this.goal.setAttribute('role', 'status');
+    const bearing = document.createElement('span'), task = document.createElement('span');
+    bearing.setAttribute('aria-hidden', 'true');
+    this.goal.append(bearing, task);
+    this.hint = (message, angle) => {
+      const text = message || (tour.scare.exploration.retry ? 'Follow the light to a doorway.' :
+        'Open each door or walk through it.');
+      if (task.textContent !== text) task.textContent = text;
+      bearing.hidden = !Number.isFinite(angle);
+      if (!bearing.hidden) bearing.style.transform = 'rotate(' + Math.round(angle) + 'deg)';
+    };
+    document.body.append(this.progress, this.goal);
     this.syncScares = () => {
-      const { on, exploration } = tour.scare;
-      this.progress.hidden = !on;
-      count.textContent = exploration.checked + '/' + exploration.total;
-      this.progress.style.setProperty('--checked', (exploration.total ? 100 * exploration.checked / exploration.total : 100) + '%');
+      const { on, exploration, calm, scene } = tour.scare;
+      this.progress.hidden = !on || !!(scene && exploration.revealed);
+      restart.hidden = !exploration.finished || !!scene;
+      this.hint();
+      const info = calm ? 'Search paused' : !exploration.total ? 'No doors to search' :
+        exploration.unavailable ? 'No safe doorway' : exploration.revealed ? 'Search ended' :
+        exploration.retry && !scene ? 'Find the doorway' : '';
+      label.data = info || 'Doors Checked ';
+      count.textContent = info ? '' : exploration.checked + '/' + exploration.total;
+      this.progress.style.setProperty('--checked', (exploration.total ? 100 * exploration.fraction : 100) + '%');
       this.progress.classList.toggle('clear', exploration.clear);
       this.scares.replaceChildren(icon(on ? 'ghost' : 'ghost-off'));
       this.scares.setAttribute('aria-pressed', on);

@@ -5,6 +5,10 @@ export const EPS = 0.001;
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
 const fail = (where, message) => { throw new Error(`${where}: ${message}`); };
 
+// Retain the source row for plan edits, including unnamed openings. Keep it out of V001.
+const rows = new WeakMap();
+export const openingRow = opening => rows.get(opening);
+
 // Snap coordinates in sorted order so the room order cannot move a junction.
 function axis(points, i) {
   const values = new Map();
@@ -87,6 +91,7 @@ function opening(item, edge, feet, where, height) {
   const base = straight ? (edge.a[0] === edge.b[0] ? edge.a[1] : edge.a[0]) : 0;
   const lo = base + Math.max(0, center - width / 2), hi = base + Math.min(length, center + width / 2);
   const result = { k, at:[lo,hi], sill, head };
+  if (item.scarePoints !== undefined) result.scarePoints = structuredClone(item.scarePoints);
   if (item.id !== undefined) result.id = item.id;
   if (k === 'opening' && item.style !== undefined) fail(where, 'remove style for an unglazed opening');
   if (k === 'window') result.style = item.style ?? 'double';
@@ -166,6 +171,7 @@ export function buildWalls(level, source, links, feet) {
     const edge = candidates[0];
     if (edge.omit) fail(where, 'wall was omitted by open');
     const o = opening(item, edge, feet, where, level.top - level.z);
+    rows.set(o, i);
     const { open } = edge.wall;
     if (open.some(q => q.at[0] < o.at[1] && q.at[1] > o.at[0] && q.sill < o.head && q.head > o.sill)) fail(where, 'overlapping openings');
     open.push(o);

@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const { sin, cos, PI } = Math, up = new THREE.Vector3(0, 1, 0);
-const ball = (x, y, z, w, h, d, tilt = 0) => new THREE.SphereGeometry(1, 16, 12)
+const ball = (x, y, z, w, h, d, tilt = 0) => new THREE.SphereGeometry(1, 22, 17)
   .scale(w, h, d).rotateZ(tilt).translate(x, y, z);
-const strand = (r, ...points) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 16, r, 6);
-const bead = (x, y, z, w, h = w, d = w) => new THREE.SphereGeometry(1, 9, 6).scale(w, h, d).translate(x, y, z);
-const thread = (r, ...points) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 9, r, 5);
+const strand = (r, ...points) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 23, r, 8);
+const bead = (x, y, z, w, h = w, d = w) => new THREE.SphereGeometry(1, 13, 9).scale(w, h, d).translate(x, y, z);
+const thread = (r, ...points) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 14, r, 7);
 const ease = (t, a, b) => {
   const f = THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
   return f * f * (3 - 2 * f);
@@ -16,7 +16,7 @@ const ease = (t, a, b) => {
 
 // Radius, fullness and the depth of the pleats change along the length.
 function cloth(rows) {
-  const points = [], faces = [], n = 64;
+  const points = [], faces = [], n = 108;
   for (const [y, w, d, fold, torn = 0] of rows) {
     const start = points.length / 3;
     for (let i = 0; i < n; i++) {
@@ -35,7 +35,7 @@ function cloth(rows) {
   return g;
 }
 
-export function witch({ group, paint }) {
+export function witch({ group, paint, rig }) {
   const shadow = '#100e18', ink = '#050409', bone = '#dcd6c3', ash = '#8e8282';
   function joint(parent, x = 0, y = 0, z = 0) {
     const part = new THREE.Group();
@@ -107,6 +107,7 @@ export function witch({ group, paint }) {
       .translate(i * 0.05, sign * (0.215 - 0.008 * i * i), 0.082 - i * i * 0.002));
   }
   draw(mouth, '#c0ae96', ...teeth);
+  rig.legs = [];
   const arms = [], spikes = [];
   for (const s of [-1, 1]) {
     sockets.push(ball(s * 0.232, 0, 0.456, 0.18, 0.126, 0.078, s * 0.19),
@@ -121,6 +122,14 @@ export function witch({ group, paint }) {
     tears.push(bead(s * 0.25, -0.38, 0.42, 0.014, 0.036, 0.013));
     draw(head, '#775055', thread(0.014, [s * 0.096, -0.077, 0.511], [s * 0.206, -0.147, 0.459], [s * 0.368, -0.094, 0.406]),
       thread(0.009, [s * 0.16, -0.215, 0.477], [s * 0.27, -0.278, 0.413], [s * 0.29, -0.373, 0.39]));
+    // Fan the upper lashes along the eye socket and thread a tear into
+    // the dark streak beneath each eye.
+    for (let i=0;i<6;i++) {
+      const x=.132+i*.041, y=.103-.009*(i-3)**2, z=.542-.021*i;
+      sockets.push(thread(.009,[s*x,y,z],[s*(x+.028),y+.041,z+.021],[s*(x+.045),y+.09,z+.015]));
+    }
+    glints.push(bead(s*.267,-.029,.551,.012,.011,.009));
+    tears.push(thread(.008,[s*.235,-.21,.477],[s*.256,-.31,.439],[s*.25,-.37,.425]));
     const hair = joint(head);
     const locks = [];
     for (let i = 0; i < 7; i++) {
@@ -140,7 +149,19 @@ export function witch({ group, paint }) {
       jewels.push(thread(0.013, [x - 0.21 * sin(angle), y - 0.21 * cos(angle), 0.097], [x, y, 0.062],
         [x + 0.19 * sin(angle), y + 0.19 * cos(angle), 0.031]));
     }
+    for (let i=0;i<5;i++) {
+      const t=i/5;
+      jewels.push(bead(s*(.094+.52*t),.156-.06*t,.544-.30*t*t,.043,.064,.054));
+    }
     draw(crown, '#846659', ...jewels);
+    draw(crown, '#8b2842',ball(.085*s,.185,.575,.083,.105,.053));
+    // Embroidered leaves follow the fall of the two lower skirt panels.
+    for (let i=0;i<6;i++) {
+      const a=s*(.09+.165*i), x=Math.sin(a), z=Math.cos(a);
+      const k=1+.09*(sin(a*12+.35)+.45*cos(a*5));
+      draw(skirt, '#ab9176',thread(.013,[1.16*k*x,1.06,.767*k*z],[1.12*k*x,1.32,.76*k*z],
+        [1.04*k*x,1.57,.722*k*z]), bead(1.115*k*x,1.35,.758*k*z,.036,.079,.038));
+    }
 
     const ribbon = joint(chest, s * 0.068, 1.83, 0.561);
     draw(ribbon, '#722437', ball(0, -0.45, 0, 0.076, 0.49, 0.031));
@@ -171,11 +192,18 @@ export function witch({ group, paint }) {
         bead(0, length, 0, 0.036));
       draw(tip, '#d6c4af', thread(0.029, [0, 0, 0], [0, length * 0.66, -0.014], [0, length, -0.05]));
       draw(tip, '#413342', new THREE.ConeGeometry(0.033, 0.115, 7).rotateX(-0.93).translate(0, length + 0.031, -0.089));
+      draw(hand,ash,thread(.009,[0,.008,.069],[x*.74,.154,.091],[x,.272,.056]));
+      draw(tip,ash,bead(0,length*.55,-.011,.033,.043,.036));
       fingers.push({ finger, tip, i });
     }
-    const foot = joint(group);
-    draw(foot, ink, ball(0, 0.104, 0.105, 0.148, 0.103, 0.32), bead(0, 0.32, 0, 0.127, 0.29, 0.117));
-    arms.push({ s, shoulder, upper, fore, jointCap, hand, fingers, foot, ribbon, hair, wisps });
+    // Stockings continue beneath the skirt. Each boot pivots at the ankle.
+    const thigh = joint(group,.28*s,3.4,0), shin = joint(thigh,0,-1.7,0), foot = joint(shin,0,-1.7,0);
+    draw(thigh,shadow,ball(0,-.8,0,.188,.98,.19));
+    draw(shin,ink,ball(0,-.85,0,.15,.98,.164));
+    draw(foot, ink, ball(0,-.126,.105,.148,.103,.32), bead(0,.09,0,.127,.29,.117));
+    draw(foot, '#5f4041',ball(0,-.198,.13,.16,.042,.315));
+    rig.legs.push({s,thigh,shin,ankle:foot,x:.28*s,sole:.24});
+    arms.push({ s, shoulder, upper, fore, jointCap, hand, fingers, ribbon, hair, wisps });
   }
   draw(head, shadow, ...sockets);
   draw(head, '#fff5e2', ...tears);
@@ -185,6 +213,11 @@ export function witch({ group, paint }) {
   draw(crown, '#362636', ...spikes);
   draw(crown, '#916852', ...[-1, 1].map(s => strand(0.032, [0, 0.19, 0.575], [s * 0.45, 0.14, 0.493], [s * 0.61, 0.07, 0.183])));
 
+  rig.posture = {hips:chest,chest,neck};
+  rig.heads = [{ head, eye:0 }];
+  rig.arms = arms.map(({s,shoulder,upper,fore,jointCap,hand,fingers}) =>
+    ({s,arm:upper,elbow:fore,wrist:hand,shoulder,jointCap,curls:fingers.map(f=>f.tip)}));
+  rig.skirt = skirt;
   // Solve the elbow on the circle where the two fixed-length arm segments meet.
   const direction = new THREE.Vector3(), axis = new THREE.Vector3(), pole = new THREE.Vector3();
   function boneBetween(mesh, start, end) {
@@ -222,10 +255,8 @@ export function witch({ group, paint }) {
     jaw.rotation.x = 0.46 * gape;
     mouth.scale.y = 0.095 + 0.91 * gape;
     mouth.position.y = -0.34 - 0.105 * gape;
-    for (const { s, shoulder, upper, fore, jointCap, hand, fingers, foot, ribbon, hair, wisps } of arms) {
-      const step = s * sway, swing = Math.max(0, s * cos(phase)) ** 2 * stride;
-      foot.position.set(0.28 * s, swing * 0.23, step * 0.82);
-      foot.rotation.x = swing * 0.18;
+    for (const { s, shoulder, upper, fore, jointCap, hand, fingers, ribbon, hair, wisps } of arms) {
+      const step = s * sway;
       hair.rotation.set(-0.29 * (1 - r) - 0.09 * sin(PI * reveal), 0.02 * breath, -head.rotation.z * 0.8 + 0.046 * sin(time * 2.4 + s));
       wisps.rotation.z = 0.054 * sin(2.2 * time + s) + 0.067 * sin(phase - 0.7) * stride;
       ribbon.rotation.set(-0.083 + 0.045 * sin(3 * time + s), 0, s * 0.21 + 0.056 * sway);

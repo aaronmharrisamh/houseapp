@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The listener. Its two fans unfold before it opens the jaws. Shapes with
 // the same finish on a rigid part share a draw call, including all the teeth.
-export function alien({ group, paint }) {
+export function alien({ group, paint, rig }) {
   const black = '#080711', skin = '#242335', shell = '#425461', rim = '#8aa69e';
   const ivory = '#ded9bb', throat = '#663747', iris = '#ecb058';
   const batches = new Map();
@@ -20,12 +20,12 @@ export function alien({ group, paint }) {
     byColor.get(color).push(geometry);
   }
   function oval(pivot, color, x, y, z, w, h, d, turn = 0) {
-    add(pivot, color, new THREE.SphereGeometry(1, 16, 10).scale(w, h, d).rotateZ(turn).translate(x, y, z));
+    add(pivot, color, new THREE.SphereGeometry(1, 22, 14).scale(w, h, d).rotateZ(turn).translate(x, y, z));
   }
   // Taper a horn or tendon along a curve. The last radius is often just a point.
   function spine(pivot, color, radius, tip, ...path) {
     const curve = new THREE.CatmullRomCurve3(path.map(v => new THREE.Vector3(...v)));
-    const steps = 4 * path.length, sides = 8;
+    const steps = 6 * path.length, sides = 10;
     const tube = new THREE.TubeGeometry(curve, steps, radius, sides);
     const p = tube.attributes.position, v = new THREE.Vector3();
     for (let i = 0; i <= steps; i++) {
@@ -36,6 +36,7 @@ export function alien({ group, paint }) {
         p.setXYZ(k, v.x, v.y, v.z);
       }
     }
+    tube.computeVertexNormals();
     add(pivot, color, tube);
   }
 
@@ -72,6 +73,7 @@ export function alien({ group, paint }) {
       oval(head, black, x, y, z, 0.237 * k, 0.16 * k, 0.092, s * 0.48);
       const lens = i ? head : eye, cx = i ? x : 0, cy = i ? y : 0, cz = i ? z : 0;
       oval(lens, iris, cx, cy, cz + 0.074, 0.09 * k, 0.099 * k, 0.034);
+      add(lens,'#fff3b9',new THREE.TorusGeometry(.078*k,.008*k,7,24).scale(1,1.15,1).translate(cx,cy,cz+.091));
       oval(lens, black, cx, cy, cz + 0.105, 0.019 * k, 0.1 * k, 0.007);
       oval(lens, ivory, cx - 0.033 * k, cy + 0.04 * k, cz + 0.108, 0.015, 0.019, 0.012);
       spine(head, rim, 0.028 * k, 0.002, [x - 0.18 * k * s, y + 0.043 * k, z + 0.05], [x, y + 0.164 * k, z + 0.025], [x + 0.25 * k * s, y + 0.224 * k, z - 0.074]);
@@ -88,6 +90,13 @@ export function alien({ group, paint }) {
     for (let i = 0; i < 4; i++) {
       const at = 0.41 + i * 0.126;
       spine(head, skin, 0.051, 0.003, [s * 0.116, at, 0.343 - i * 0.019], [s * (0.41 - i * 0.042), at + 0.1, 0.2 - i * 0.035], [s * 0.45, at + 0.24, -0.254]);
+    }
+    // Overlapping cheek scutes. The luminous edge continues along each
+    // of the carapace ridges to the base of the fan.
+    for(let i=0;i<4;i++) {
+      const x=.45-.048*i,y=-.056-.079*i;
+      oval(head,shell,s*x,y,.284,.102,.098,.118,s*.28);
+      spine(head,rim,.018,.004,[s*(x-.08),y-.05,.355],[s*x,y,.407],[s*(x+.084),y+.046,.346]);
     }
     const fan = joint(head, 0.48 * s, 0.14, -0.14), frill = joint(fan, 0, 0, 0);
     for (let i = 0; i < 7; i++) {
@@ -142,6 +151,8 @@ export function alien({ group, paint }) {
       oval(hook, shell, 0, 0, 0, 0.055, 0.071, 0.059);
       spine(hook, shell, 0.043, 0.033, [0, 0, 0], [0, -length * 0.5, 0.035], [-i * 0.01, -length, 0.145]);
       spine(hook, ivory, 0.038, 0.002, [-i * 0.01, -length, 0.145], [-i * 0.03, -length - 0.15, 0.215], [-i * 0.06, -length - 0.24, 0.385]);
+      oval(digit,throat,i*.07,-.186,.024,.046,.088,.052);
+      oval(hook,iris,-i*.01,-length,.154,.039,.031,.044);
       return { i, digit, hook };
     });
     const thumb = joint(hand, -0.14 * s, 0, 0.02);
@@ -168,6 +179,10 @@ export function alien({ group, paint }) {
     for (const [color, shapes] of colors) pivot.add(new THREE.Mesh(mergeGeometries(shapes), paint(color)));
   }
 
+  rig.posture = {hips,chest,neck};
+  rig.heads = [{ head, eye:.04 }];
+  rig.arms = sides.map(({s,arm,elbow,hand,fan,fingers}) => ({s,arm,elbow,wrist:hand,fan,curls:fingers.map(f=>f.hook)}));
+  rig.legs = sides.map(({s,thigh,knee,ankle}) => ({s,thigh,shin:knee,ankle,x:s*.34,sole:.33}));
   const ease = x => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
   return (time, reveal, stride, cycle = time * 4.9) => {
     const breath = Math.sin(time * 2.25), listen = Math.tanh(3 * Math.sin(time * 1.13));
@@ -180,7 +195,7 @@ export function alien({ group, paint }) {
     head.rotation.set(0.36 * (1 - reveal) - 0.075 + 0.032 * snarl, 0.07 * Math.sin(time * 1.4) + stride * 0.093 * Math.sin(cycle - 0.11), 0.15 * listen);
     palate.position.z = 0.405 + 0.224 * snarl;
     palate.rotation.x = 0.24 * Math.sin(time * 7.3) * bite;
-    for (const { s, eye, fan, frill, jaw, tusk, arm, elbow, hand, thumb, fingers, thigh, knee, ankle } of sides) {
+    for (const { s, eye, fan, frill, jaw, tusk, arm, elbow, hand, thumb, fingers } of sides) {
       const phase = cycle + (s < 0 ? Math.PI : 0), swing = stride * Math.sin(phase);
       eye.rotation.y = -0.15 * s + 0.117 * Math.tanh(6 * Math.sin(time * 2.1));
       eye.scale.y = 0.43 + 0.57 * flare - 0.34 * Math.pow(Math.max(0, Math.cos(time * 1.49)), 150);
@@ -189,7 +204,7 @@ export function alien({ group, paint }) {
       jaw.rotation.set(-0.12 * snarl, 0.075 * s * snarl, s * (0.07 + 0.421 * snarl));
       tusk.rotation.z = -s * (0.15 + 0.53 * Math.sin(time * 5.4 - 0.74) * bite);
       arm.rotation.set(0.18 + 0.35 * swing, 0, s * (0.045 + 0.036 * breath));
-      elbow.rotation.x = -0.32 - reveal * (0.68 + 0.24 * stride * Math.sin(phase - 0.34));
+      elbow.rotation.set(-0.32 - reveal * (0.68 + 0.24 * stride * Math.sin(phase - 0.34)),0,0);
       hand.rotation.set(0.18 * Math.sin(3 * time + s) + 0.13 * stride * Math.sin(phase - 0.56), 0.26 * s, 0.17 * s * breath);
       thumb.rotation.y = -s * (0.16 + 0.23 * Math.cos(3 * time + s));
       for (const { i, digit, hook } of fingers) {
@@ -197,18 +212,6 @@ export function alien({ group, paint }) {
         digit.rotation.set(-0.24 * curl + 0.11 * bite, 0, i * (0.12 - 0.19 * curl));
         hook.rotation.x = -0.63 * curl - 0.11 * swing;
       }
-      // Solve the two equal leg segments from the ankle up. Only the foot
-      // moving forwards lifts. The other foot stays flat at floor height.
-      const drop = hips.position.y - 0.329 - stride * 0.29 * Math.max(0, Math.cos(phase)) ** 2;
-      const down = Math.hypot(drop, hips.position.x);
-      // The stance travels 1.8 feet per half cycle. Round the two reversals.
-      const forward = 0.9 * stride * Math.asin(0.996 * Math.sin(phase)) / Math.asin(0.996);
-      const bend = Math.acos(Math.min(1, Math.hypot(down, forward) / 3.56));
-      // Cancel the side sway at each ankle so the planted foot holds its place.
-      const sway = -Math.atan2(hips.position.x, drop);
-      thigh.rotation.set(-Math.atan2(forward, down) - bend, 0, sway, 'ZXY');
-      knee.rotation.x = 2 * bend;
-      ankle.rotation.set(-thigh.rotation.x - knee.rotation.x, 0, -sway, 'XYZ');
     }
   };
 }

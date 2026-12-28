@@ -1,8 +1,10 @@
 // All four rigs use feet, Y up and +Z forward. Keep the figures on the
 // eye-only layer and use the room exposure for their light and shade.
 import * as THREE from 'three';
-import { attribute, float, hash, length, normalViewGeometry, screenCoordinate, smoothstep, uniform, uv, vec3 } from 'three/tsl';
+import { attribute, float, hash, length, normalViewGeometry, positionView, screenCoordinate, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { stoop, reach } from './reach.js';
+import { STRIDE, followEyes, plantFeet } from './motion.js';
 import { stranger } from './creatures/stranger.js';
 import { alien } from './creatures/alien.js';
 import { twins } from './creatures/twins.js';
@@ -11,7 +13,6 @@ import { FOOT, toWorld } from '../shared/kit.js';
 import { EYE_ONLY } from '../navigation/marker.js';
 
 export const TALL = 8.4;
-const STRIDE = 3.6; // feet per two steps, before scaling the rig
 
 // Transfer each paint color to its vertices. A bone draws all its fixed
 // details together, even if the face or clothes have many different colors.
@@ -48,6 +49,14 @@ export class Stranger {
     this.dark = new THREE.Mesh(new THREE.PlaneGeometry(3.4 * FOOT, 3.4 * FOOT).rotateX(-Math.PI / 2), shade);
     this.dark.layers.set(EYE_ONLY);
     this.dark.renderOrder = 5;
+    // The six feet share one extra draw. Each shadow sits on the level
+    // sampled by the gait, so a lifted foot cannot drag its shadow uphill.
+    this.contacts = new THREE.InstancedMesh(this.dark.geometry,shade,6);
+    this.contacts.layers.set(EYE_ONLY);
+    this.contacts.frustumCulled = false;
+    this.contacts.renderOrder = 5;
+    this.contacts.count = 0;
+    this.dark.add(this.contacts);
     scene.add(this.dark);
     this.all = [this.dark];
     this.forms = new Map();
@@ -58,16 +67,31 @@ export class Stranger {
     material.colorNode = attribute('tint', 'vec3').mul(key).add(rim).mul(this.level).div(gain);
     material.maskNode = hash(screenCoordinate.x.add(screenCoordinate.y.mul(4096))).greaterThanEqual(this.gone);
     material.userData.noShadow = true;
+    // A screen-door fade preserves depth ordering between overlapping
+    // fingers. Keep the eyes clear even if the camera turns into an arm.
+    const sleeve = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    sleeve.colorNode = material.colorNode;
+    sleeve.userData.noShadow = true;
+    const depth = positionView.length().div(FOOT);
+    const outside = smoothstep(.105,.265,positionView.xy.length().div(positionView.z.abs().max(.001)));
+    const coverage = smoothstep(.24,1.52,depth).mul(outside.max(smoothstep(2.3,4.1,depth)));
+    sleeve.maskNode = hash(screenCoordinate.x.add(screenCoordinate.y.mul(4096))).lessThan(coverage.mul(this.gone.oneMinus()));
     const paint = tint => ({ color: new THREE.Color(tint) });
     for (const [name, makeRig] of Object.entries({ stranger, witch, twins, alien })) {
       const group = new THREE.Group();
       group.name = name;
-      const animate = makeRig({ group, paint });
+      const rig = {group};
+      const animate = makeRig({ group, paint, rig });
       batch(group, material);
+      for (const limb of rig.arms) {
+        for (const node of [limb.arm,limb.elbow,limb.wrist,limb.jointCap]) {
+          node?.traverse(child => { if (child.isMesh) child.material=sleeve; });
+        }
+      }
       animate(0, 0, 0, 0);
       group.traverse(node => node.layers.set(EYE_ONLY));
       scene.add(group);
-      this.forms.set(name, { group, animate });
+      this.forms.set(name, { ...rig, animate });
       this.all.push(group);
     }
     this.choose('stranger');
@@ -79,7 +103,12 @@ export class Stranger {
     this.kind = kind;
     this.pose();
     this.age = this.phase = this.stride = 0;
-    this.last = null;
+    this.contacts.count = 0;
+    this.last = this.eyeHeight = null;
+    const rig = this.forms.get(kind);
+    for (const face of rig.heads) face.yaw = face.pitch = null;
+    for (const arm of rig.arms) { arm.anchor=null; arm.grip=0; arm.mode='idle'; }
+    for (const leg of rig.legs) leg.planted = leg.floor = null;
     this.play('stand');
   }
 
@@ -93,7 +122,9 @@ export class Stranger {
     const half = TALL * this.height / 2;
     return this.z + half * (1 - Math.cos(this.roll)) + (this.ceiling - 2 * half) * (1 - this.reveal);
   }
-  get faceZ() { return this.baseZ + Math.cos(this.roll) * this.height * (this.kind === 'witch' ? 6.52 + this.reveal * 0.73 : 7.25); }
+  get faceZ() {
+    if (this.eyeHeight != null && !this.low && !this.ceiling) return this.z + this.eyeHeight;
+    return this.baseZ + Math.cos(this.roll) * this.height * (this.kind === 'witch' ? 6.52 + this.reveal * 0.73 : 7.25); }
 
   // Puts it at a place in feet. scale 1 is 8.4 feet tall.
   put(x, y, z, scale = 0.8) {
@@ -112,24 +143,44 @@ export class Stranger {
 
   play(name) { this.move = name; }
 
-  step(seconds, camera) {
+  step(seconds, camera, tour) {
     if (!this.shown) return '';
     // At full dissolve, also exclude the rig from auxiliary depth passes.
     this.root.visible = this.gone.value < 1;
     this.dark.visible = this.root.visible && !this.ceiling;
     const rig = this.forms.get(this.kind), p = rig.group.position, c = camera.position;
-    const yaw = Math.atan2(c.x - p.x, c.z - p.z), previous = rig.group.rotation.y;
-    const angle = Math.atan2(Math.sin(yaw - previous), Math.cos(yaw - previous));
-    rig.group.rotation.y = !this.last || !seconds ? yaw : previous + angle * (1 - Math.exp(-seconds * 12));
-    this.age += seconds;
     const walk = this.move === 'walk' || this.move === 'run';
-    const distance = this.last && walk ? Math.hypot(this.x - this.last[0], this.y - this.last[1], this.z - this.last[2]) : 0;
+    const dx = this.last && walk ? this.x - this.last[0] : 0;
+    const dy = this.last && walk ? this.y - this.last[1] : 0;
+    const distance = this.last && walk ? Math.hypot(dx,dy,this.z-this.last[2]) : 0;
+    const yaw = Math.hypot(dx,dy) > .001 && distance < 1 ? Math.atan2(dx,-dy) : Math.atan2(c.x-p.x,c.z-p.z);
+    const previous = rig.group.rotation.y;
+    const angle = Math.atan2(Math.sin(yaw - previous), Math.cos(yaw - previous));
+    rig.group.rotation.y = !this.last || !seconds ? yaw : previous + angle * (1 - Math.exp(-seconds * 4.6));
+    this.age += seconds;
     this.last = [this.x, this.y, this.z];
     if (distance < 1) this.phase += distance * 2 * Math.PI / (STRIDE * this.scale);
     const target = walk && seconds > 0 ? Math.min(1, distance / (seconds * 1.9)) : 0;
     this.stride += (target - this.stride) * (1 - Math.exp(-seconds * 9));
     const flinch = this.move === 'twitch' ? Math.sin(Math.PI * this.reveal) * Math.sin(this.reveal * 10) : 0;
     rig.animate(this.age, this.reveal, this.stride, this.phase, flinch);
+    const frame=stoop(rig,this,tour);
+    plantFeet(rig,this,tour?.walker,seconds);
+    this.contacts.count=0;
+    if (!this.ceiling && !this.low) {
+      const matrix=new THREE.Matrix4(), point=new THREE.Vector3();
+      for (const leg of rig.legs) {
+        if (!leg.support) continue;
+        this.dark.worldToLocal(point.copy(leg.support));
+        const size=.33-.14*leg.lift;
+        matrix.makeScale(size,1,size*1.16).setPosition(point.x,point.y+.022*FOOT,point.z);
+        this.contacts.setMatrixAt(this.contacts.count++,matrix);
+      }
+      this.contacts.instanceMatrix.needsUpdate=true;
+    }
+    reach(rig,this,camera,tour,frame,seconds);
+    const eye = followEyes(rig,camera,seconds,this.reveal);
+    this.eyeHeight = this.low || this.ceiling ? null : eye-this.z;
     return `${this.kind} ${this.age.toFixed(3)} ${p.x.toFixed(2)} ${p.z.toFixed(2)} ${this.gone.value.toFixed(2)} ${this.level.value.toFixed(2)} ${this.scale}`;
   }
 }

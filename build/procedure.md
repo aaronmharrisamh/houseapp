@@ -4,11 +4,11 @@ For the four building phases, start with the [chat instructions](./start.md). Us
 
 ## Starting request
 
-> Use the House Studio page and this listing to build an editable home. Follow the linked instructions. Keep the photos private. Use measured dimensions when possible. Label estimates. Check the house from inside and outside. Give me an original House Studio PuttyPNG or a pasteable JSON script. Include a checked .house.gz tour when available.
+> Use the AI Studio page and this listing to build an editable home. Follow the linked instructions. Keep the photos private. Use measured dimensions when possible. Label estimates. Check the house from inside and outside. Give me an original AI Studio PuttyPNG or a pasteable JSON script. Include a checked .house.gz tour when available.
 
 ## Use the tools on the page
 
-Use Node 24 for the local commands. Download `Builder.mjs` and `Preview.mjs` from the site. For Preview, add `--site` and the full address of a trusted Studio page. For private houses, keep the complete website on your computer and run Preview from its `build` folder without `--site`. See the [guide](./guide.md). Open [House Studio](./index.html) over HTTP or HTTPS to edit or inspect a draft. You can also select House Studio on the viewer welcome page. Use new output names on each run. Set `H` to `window.HouseBuilder` in the page. Get the current revision from `H.info()` after every load or edit.
+Use Node 24 for the local commands. Download `Builder.mjs` and `Preview.mjs` from the site. For Preview, add `--site` and the full address of a trusted Studio page. For private houses, keep the complete website on your computer and run Preview from its `build` folder without `--site`. See the [guide](./guide.md). Open [AI Studio](./index.html) over HTTP or HTTPS to edit or inspect a draft. You can also select AI Studio on the viewer welcome page. Use new output names on each run. Set `H` to `window.HouseBuilder` in the page. Get the current revision from `H.info()` after every load or edit.
 
 ## Part 1 — Establish the layout
 
@@ -66,7 +66,7 @@ Continue when this is true — Both walks pass. The kitchen, stairs and main roo
 - [ ] 2. Read it back. Confirm the name, format, version, levels and unique IDs.
 - [ ] 3. Check the candidate for unexpected assets, views and private text.
 - [ ] 4. Run both walks on the candidate. Compare the targets with the room list.
-- [ ] 5. Open a fresh House Studio tab. Drop the actual file onto the page.
+- [ ] 5. Open a fresh AI Studio tab. Drop the actual file onto the page.
 - [ ] 6. Check the starting camera, room selector and every tour stop.
 - [ ] 7. Toggle furniture. Verify the fixed details in the empty house.
 - [ ] 8. Check each level, stair landing and doorway. Inspect the Plan, 3D and Exploded maps. Check that Auto follows you.

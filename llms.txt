@@ -1,4 +1,6 @@
-# Let AI Build the Home
+# AI Studio
+
+For a Feedback Card PNG or HOUSE-FEEDBACK-V001 text, open the [feedback instructions](./build/feedback.md) first. Check the separate house fingerprint. On a match, start implementing the requested corrections in order. If it differs, warn the user and wait.
 
 Build a walkable house from a listing, plans, photos or video. Start with the [chat instructions and tested JSON examples](./build/start.md). A text chat can complete the task without Node, browser control or an API key.
 
@@ -12,7 +14,7 @@ Send the first usable snapshot and subsequent updates as complete JSON objects. 
 
 Use optional property facts in the draft. Keep listed floor areas separate from estimates. Include the basement and garage. Use local feet for a known lot boundary. Leave disputed acreage out. Check HouseBuilder.geometry() or run the geometry command in Builder.mjs before you share.
 
-Prefer a verified original House Studio PuttyPNG when the listed encoder is available. In a text chat, give the user the JSON to paste into Script. Studio can save the PNG. Never fabricate an image, link or verification result. The separate .house.gz viewer export is a compiled tour.
+Prefer a verified original AI Studio PuttyPNG when the listed encoder is available. In a text chat, give the user the JSON to paste into Script. Studio can save the PNG. Never fabricate an image, link or verification result. The separate .house.gz viewer export is a compiled tour.
 
 For a shareable image, read the PuttyPNG section of the agent instructions. In Studio, inspect window.HouseBlueprint.help. Reopen the original PNG before delivery. Keep the verified .house.gz as a fallback. Use at most one companion furniture PNG.
 
@@ -33,4 +35,4 @@ For an AI running on your computer, choose Download the Engine on the AI page. T
 - [Compiled V001 output](./build/schema-V001.json)
 - [Open Studio](./build/index.html)
 
-See the [Demo Home draft](./build/examples/colonial.json) for a furnished two-story Colonial. Open it in [House Studio](./build/index.html?example=colonial).
+See the [Demo Home draft](./build/examples/colonial.json) for a furnished two-story Colonial. Open it in [AI Studio](./build/index.html?example=colonial).

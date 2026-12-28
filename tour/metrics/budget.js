@@ -6,25 +6,34 @@ export function contactScale(pixels) {
 
 const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
+const REST_DELAY = 1000, RISE = 1000, RETURN = 220;
+const ease = t => t * t * (3 - 2 * t);
+
 export class FrameBudget {
   targetMs = 1000 / 30;
+  resting = false;
+  detail = 0;
   revision = 0;
   intervals = [];
   samples = [];
 
-  reset(pixels, mode = 'auto', allowSimple = true) {
+  reset(pixels, mode = 'auto', allowSimple = true, fadeFrom = 0) {
     this.gap();
     this.mode = mode;
-    this.targetMs = 1000 / (mode === 'sd' ? 60 : 30);
+    this.resetView();
+    // A mode switch can carry the visible light, never its timing or cost.
+    this.detail = this.returnFrom = fadeFrom;
     this.recoveryWindows = 4;
+    this.firstWindow = true;
     this.index = 0;
     this.decision = null;
     if (mode === 'sd') {
-      // Keep the lightweight pass active throughout SD. Space the linear
-      // resolution changes about 1/8 apart, ending at 640 x 360 at 16:9.
+      // Try a small GTAO map first. Give up the extra passes before reducing
+      // the finish or shrinking the picture below the native SD limit.
       const floor = Math.min(1, Math.sqrt((640 * 360) / pixels));
       const count = Math.round((1 - floor) * 8);
-      this.steps = [{ sceneScale: 1, shadowScale: 0 }];
+      const contacts = Math.min(.5, Math.sqrt(230400 / pixels));
+      this.steps = [{ sceneScale: 1, shadowScale: contacts }, { sceneScale: 1, shadowScale: 0 }];
       if (allowSimple) this.steps.push({sceneScale:1, shadowScale:0, simple:true});
       this.sceneStart = this.steps.length;
       for (let i = 1; i <= count; i++) {
@@ -51,6 +60,74 @@ export class FrameBudget {
 
   get current() { return this.steps[this.index]; }
 
+  resetView() {
+    this.stoppedAt = this.returnAt = null;
+    this.ceiling = 1;
+    this.resting = false;
+    this.detail = 0;
+    this.targetMs = 1000 / (this.mode === 'sd' ? 60 : 30);
+  }
+
+  // Run on each animation tick, including ticks when the canvas is asleep.
+  // Time since input controls the fade. Draw intervals only measure cost.
+  updateView(now, moving) {
+    if (this.mode !== 'auto' && !this.detail) return;
+    if (moving || this.mode !== 'auto' || this.stoppedAt === null) this.stoppedAt = now;
+    const age = now - this.stoppedAt - REST_DELAY;
+    if (this.resting !== (age >= 0)) {
+      this.resting = age >= 0;
+      this.targetMs = this.resting ? 100 : 1000 / 30;
+      this.gap();
+      this.returnAt = this.resting ? null : now;
+      this.returnFrom = this.detail;
+      this.ceiling = 1;
+    }
+    if (this.resting) {
+      const wanted = ease(Math.min(1, age / RISE)) * this.ceiling;
+      // Cut sample work first, then ease the change in the image.
+      this.detail = Math.max(wanted, this.detail - (now - this.updatedAt) / RETURN);
+    } else if (this.detail > 0) {
+      this.returnAt ??= now;
+      const t = Math.min(1, (now - this.returnAt) / RETURN);
+      this.detail = this.returnFrom * (1 - ease(t));
+      if (t === 1) this.returnAt = null;
+    }
+    this.updatedAt = now;
+  }
+
+  get extra() { return this.resting ? Math.min(this.detail, this.ceiling) : 0; }
+
+  // A still frame may spend more on contacts. Keep the moving step intact
+  // so the first input restores its drawing cost without another probe.
+  get frame() {
+    const step = this.current;
+    if (this.extra < .2) return step;
+    const scale = this.extra >= .7 ? 1 : step.shadowScale ? .75 : .5;
+    return { ...step, shadowScale: Math.max(step.shadowScale, scale) };
+  }
+
+  checkRest() {
+    // Short windows catch overload during the rise. A single compilation
+    // hitch should not turn the effect off. Use intervals between GPU reads.
+    if (this.intervals.length < 3 || this.elapsed < 200) return false;
+    if (this.samples.length && this.samples.length < 3 && this.elapsed < 750) return false;
+    const gpu = this.samples.length >= 3;
+    const cost = median(gpu ? this.samples : this.intervals);
+    this.elapsed = this.intervals.length = this.samples.length = 0;
+    // A display limited to ten updates per second is already on target.
+    if (cost <= this.targetMs * (gpu ? 1 : 1.05)) return false;
+    this.decision = { source: gpu ? 'gpu' : 'interval', medianMs: cost, direction: 'reduce' };
+    if (this.ceiling > 0) {
+      const limit = this.extra * .78 * this.targetMs / cost;
+      this.ceiling = limit < .2 ? 0 : limit;
+    } else if (this.index < this.steps.length - 1) {
+      // The ordinary picture alone also exceeds 100 ms.
+      this.index++;
+    } else return false;
+    this.gap();
+    return true;
+  }
+
   gap() {
     this.revision++;
     this.last = null;
@@ -72,12 +149,18 @@ export class FrameBudget {
     const dt = now - last;
     this.intervals.push(dt);
     this.elapsed += Math.min(250, dt);
+    if (this.resting) return this.checkRest();
     const sd = this.mode === 'sd';
     if (this.elapsed < (sd ? 1000 : 1250)) return false;
 
     // GPU timestamps exclude CPU-only stalls. With no reliable timestamps
     // use the displayed cadence instead. One hitch cannot move the median.
     const gpu = this.samples.length >= 3;
+    // First use of a shader can stall a few submissions. If the latest GPU
+    // time and typical frame already recovered, confirm in the next window.
+    const warming = this.firstWindow && gpu && this.samples.at(-1) < .7 * this.targetMs &&
+      this.intervals.some(ms => ms > 8 * this.targetMs) && median(this.intervals) < 1.15 * this.targetMs;
+    this.firstWindow = false;
     const cost = median(gpu ? this.samples : this.intervals);
     // Leave headroom for camera turns. A single delayed frame, or a CPU
     // stall with short GPU passes, is not a reason to shrink the scene.
@@ -85,6 +168,7 @@ export class FrameBudget {
     const behind = missed >= Math.max(2, this.intervals.length * .03);
     const slowPasses = this.samples.filter(ms => ms > this.targetMs * 1.05).length;
     this.elapsed = this.intervals.length = this.samples.length = 0;
+    if (warming) return false;
     const ratio = cost / this.targetMs;
     const threshold = sd ? (gpu ? behind ? .72 : 1 : 1.06) : (gpu ? 1.05 : 1.12);
     const reduce = ratio > threshold || (gpu && behind && slowPasses >= 2);
@@ -95,7 +179,7 @@ export class FrameBudget {
     if (gpu && this.index > 0) {
       // Reserve 20% when restoring more pixels or full finishes.
       const previous = this.steps[this.index - 1];
-      const materialCost = this.current.simple && !previous.simple ? .6 : 1;
+      const materialCost = this.current.simple && !previous.simple ? .6 : previous.shadowScale && !this.current.shadowScale ? .7 : 1;
       if (sd || previous.sceneScale > this.current.sceneScale) {
         limit = .8 * materialCost * (this.current.sceneScale / previous.sceneScale) ** 2;
       }

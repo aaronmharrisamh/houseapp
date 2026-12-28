@@ -1,6 +1,15 @@
 import * as THREE from 'three';
+import { abs, fract, fwidth, max, mix, normalWorldGeometry, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
+import { EYE_ONLY } from '../navigation/marker.js';
 import { FOOT } from '../shared/kit.js';
 import { footprint } from '../navigation/dimensions.js';
+
+function roomShape(room,x=0,y=0) {
+  const ring = poly => poly.map(([u,v])=>new THREE.Vector2(u-x,v-y));
+  const shape = new THREE.Shape(ring(room.poly));
+  shape.holes = (room.floorHoles ?? []).map(poly=>new THREE.Path(ring(poly)));
+  return new THREE.ShapeGeometry(shape);
+}
 
 function floorMesh(room,floor) {
   const {x,y,w,h} = floor;
@@ -38,10 +47,7 @@ function floorMesh(room,floor) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const ring = poly => poly.map(([u,v])=>new THREE.Vector2(u-x,v-y));
-  const shape = new THREE.Shape(ring(room.poly));
-  shape.holes = (room.floorHoles ?? []).map(poly=>new THREE.Path(ring(poly)));
-  const geometry = new THREE.ShapeGeometry(shape);
+  const geometry = roomShape(room,x,y);
   const uv = geometry.attributes.uv;
   for (let i=0; i<uv.count; i++) uv.setXY(i,uv.getX(i)/w,uv.getY(i)/h);
   const material = new THREE.MeshBasicNodeMaterial({map,transparent:true,depthWrite:false,opacity:0});
@@ -134,5 +140,87 @@ export class FloorGrid {
     const material = this.mesh.material;
     if (material.opacity<1) material.opacity = Math.min(1,(performance.now()-this.start)/270);
     return material.opacity;
+  }
+}
+
+// A world-space, one-foot grid for a single placement. Keep the grid on the
+// floor polygon or on the top faces of the support below a small object.
+export class PlacementGrid {
+  constructor(tour) {
+    this.tour = tour;
+    this.root = new THREE.Group();
+    this.root.name = 'Placement surface';
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)');
+    this.time = uniform(0);
+    this.center = uniform(new THREE.Vector3());
+    const material = this.material = new THREE.MeshBasicNodeMaterial({
+      transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1
+    });
+    material.userData.noShadow = true;
+    const p = positionWorld.div(FOOT);
+    const cell = p.xz;
+    const line = axis => {
+      const width = fwidth(axis).max(.004);
+      const distance = abs(fract(axis.add(.5)).sub(.5));
+      return smoothstep(.014,width.add(.018),distance).oneMinus();
+    };
+    const lines = max(line(cell.x),line(cell.y));
+    const wave = axis => smoothstep(.0,.22,abs(fract(axis.mul(.18).sub(this.time)).sub(.5))).oneMinus();
+    const pulse = max(wave(cell.x),wave(cell.y));
+    const fade = smoothstep(6,14,cell.sub(this.center.xz).length()).oneMinus();
+    material.colorNode = mix(vec3(.025,.39,.96),vec3(.44,1,1),lines).div(tour.light.gain);
+    material.opacityNode = lines.mul(.46).add(.065).mul(pulse.mul(.75).add(.78)).mul(fade);
+    material.maskNode = normalWorldGeometry.y.greaterThan(.72).and(abs(p.y.sub(this.center.y)).lessThan(.16));
+  }
+
+  show(hold) {
+    const { item, family } = hold, { house, picker, scene, walker } = this.tour;
+    const [x,y,z] = item.at, { on } = item.kind;
+    if (on === 'wall' || on === 'ceiling') return this.clear();
+    const level = house.levelAt(walker.z);
+    const hit = on === 'table' && picker.below(x,y,z+.06,{skip:family,far:.08});
+    const support = hit?.item ?? hit?.piece;
+    const room = house.roomAt(level,x,y) ?? house.roomAt(level,walker.x,walker.y);
+    const surface = support ?? room;
+    if (!surface) return this.clear();
+    this.center.value.set(x,support ? z : level.z,-y);
+    if (this.surface === surface) return;
+    this.clear();
+    this.surface = surface;
+    const add = geometry => {
+      const mesh = new THREE.Mesh(geometry,this.material);
+      mesh.layers.set(EYE_ONLY);
+      mesh.renderOrder = 4;
+      this.root.add(mesh);
+      return mesh;
+    };
+    if (support) {
+      // Reuse the geometry. Discard the sides and all other shelves in the shader.
+      support.group.traverse(part => {
+        if (!part.isMesh) return;
+        const mesh = add(part.geometry);
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(part.matrixWorld);
+      });
+    } else {
+      const mesh = add(this.floor = roomShape(room));
+      mesh.rotation.x = -Math.PI/2;
+      mesh.scale.setScalar(FOOT);
+      mesh.position.y = (level.z+.045)*FOOT;
+    }
+    scene.add(this.root);
+  }
+
+  step() {
+    if (!this.surface) return 0;
+    this.time.value = this.calm.matches ? 0 : (performance.now()%3500)/3500;
+    return 1+this.time.value;
+  }
+
+  clear() {
+    this.root.removeFromParent();
+    this.root.clear();
+    this.floor?.dispose();
+    this.floor = this.surface = null;
   }
 }

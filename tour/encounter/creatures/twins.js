@@ -7,7 +7,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 1, 0);
 const coat = '#18171d', lapel = '#36323a', voidColor = '#060609', ivory = '#ddcda6';
 const skin = '#a89b86', ash = '#726961', seam = '#672f27', thread = '#ba955e';
 
-export function twins({ group, paint }) {
+export function twins({ group, paint, rig }) {
   const limbs = [], men = [], batches = new Map();
   const joint = (parent, x = 0, y = 0, z = 0) => {
     const node = new THREE.Group();
@@ -24,15 +24,18 @@ export function twins({ group, paint }) {
   }
   function oval(node, color, x, y, z, rx, ry, rz, tilt = 0) {
     const small = Math.max(rx, ry, rz) <= 0.21;
-    add(node, color, new THREE.SphereGeometry(1, small ? 9 : 18, small ? 6 : 13).scale(rx, ry, rz).rotateZ(tilt).translate(x, y, z));
+    add(node, color, new THREE.SphereGeometry(1, small ? 13 : 25, small ? 9 : 18).scale(rx, ry, rz).rotateZ(tilt).translate(x, y, z));
   }
   function taper(node, color, a, b, start, end = start) {
     const delta = V(...b).sub(V(...a)), middle = V(...a).lerp(V(...b), 0.5);
-    const shape = new THREE.CylinderGeometry(end, start, delta.length(), 9);
+    const shape = new THREE.CylinderGeometry(end, start, delta.length(), 15);
     shape.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, delta.normalize()));
     add(node, color, shape.translate(...middle));
   }
 
+  function stitch(node,color,r,...points) {
+    add(node,color,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>V(...p))),12,r,7));
+  }
   const body = joint(group);
   oval(body, coat, 0, 0, -0.1, 1.01, 0.7, 1.04);
   taper(body, coat, [0, 0, 0], [0, 1.32, 0], 0.82, 0.76);
@@ -82,11 +85,17 @@ export function twins({ group, paint }) {
       taper(head, seam, [e * 0.25, -0.06, 0.54], [e * 0.29, -0.44, 0.43], 0.032, 0.002);
       taper(head, ash, [e * 0.12, -0.14, 0.54], [e * 0.43, -0.28, 0.33], 0.052, 0.012);
     }
+    for (const e of [-1,1]) {
+      stitch(head,'#695157',.022,[e*.08,-.047,.562],[e*.231,-.126,.536],[e*.403,-.028,.439]);
+      stitch(head,ash,.012,[e*.086,-.171,.546],[e*.178,-.232,.512],[e*.266,-.376,.436]);
+      stitch(chest,'#85735d',.013,[s*.43,1.22,.73],[s*(.54+.21*e),2.04,.715],[s*(.72+.48*e),2.75,.602]);
+    }
     // One wears a painted smile. His bald brother's lips have been sewn shut.
     if (s < 0) {
       oval(head, voidColor, 0, 0.55, -0.095, 0.61, 0.39, 0.61);
       for (let i = -4; i <= 4; i++) {
         const x = i * 0.078, y = -0.43 + x * x * 1.4, z = 0.58 - x * x;
+        stitch(head,'#4c3b39',.017,[x+.12,.84,.283],[x+.052,.695,.486],[x-.12,.408-i*.03,.552]);
         oval(head, voidColor, x, y, z, 0.078, 0.165 - Math.abs(x) * 0.29, 0.05);
         oval(head, ivory, x, y + 0.048, z + 0.048, 0.032, 0.053, 0.019, x * 2);
         oval(jaw, voidColor, x, y + 0.19, z - 0.073, 0.078, 0.071, 0.049);
@@ -101,6 +110,10 @@ export function twins({ group, paint }) {
         taper(jaw, voidColor, [x - 0.025, -0.25, 0.547], [x + 0.025, -0.07, 0.544], 0.013);
         taper(jaw, thread, [x + 0.029, -0.255, 0.53], [x - 0.033, -0.053, 0.541], 0.011);
         taper(head, seam, [x - 0.16, 0.31 + i * 0.06, 0.51], [x - 0.07, 0.43 + i * 0.06, 0.48], 0.011);
+      }
+      for (let i=0;i<6;i++) {
+        const x=-.25+i*.058,y=.31+i*.053,z=.52-.012*i;
+        stitch(head,thread,.01,[x-.035,y+.032,z-.036],[x,y,z],[x+.054,y-.056,z-.011]);
       }
       taper(head, seam, [-0.34, 0.22, 0.48], [0.11, 0.62, 0.46], 0.028, 0.006);
     }
@@ -120,10 +133,12 @@ export function twins({ group, paint }) {
     for (let i = -2; i <= 2; i++) {
       const x = i * 0.071, y = -0.38 + i * i * 0.03;
       const finger = joint(wrist, x, i === -2 * s ? -0.14 : -0.28, 0);
+      oval(wrist,pale,x,finger.position.y+.016,0,.061,.094,.066);
       taper(finger, pale, [0, 0, 0], [0.65 * x, y, 0.07], 0.05, 0.032);
       oval(finger, pale, 0.65 * x, y, 0.07, 0.047, 0.056, 0.047);
       taper(finger, ash, [0.65 * x, y, 0.07], [0.6 * x, y - 0.13, 0.22], 0.038, 0.023);
       taper(finger, ivory, [0.6 * x, y - 0.13, 0.22], [0.57 * x, y - 0.14, 0.31], 0.024, 0);
+      oval(finger,ivory,.59*x,y-.124,.217,.029,.031,.034);
       fingers.push(finger);
     }
     men.push({ s, spine, neck, head, eyes, jaw, shoulder, elbow, wrist, fingers });
@@ -161,12 +176,10 @@ export function twins({ group, paint }) {
   }
   batches.clear();
 
-  const direction = V(), hip = V(), knee = V(), reach = V();
-  function align(mesh, from, to) {
-    mesh.position.copy(from);
-    mesh.scale.y = direction.subVectors(to, from).length();
-    mesh.quaternion.setFromUnitVectors(up, direction.normalize());
-  }
+  rig.posture = {hips:body,chest:body};
+  rig.heads = men.map(({head}) => ({head,eye:.03}));
+  rig.arms = men.map(({s,shoulder,elbow,wrist,fingers}) => ({s,arm:shoulder,elbow,wrist,curls:fingers}));
+  rig.legs = limbs.map(leg => ({...leg,body,sole:.23,x:leg.s*(leg.row ? 1.48 : 2.29)}));
   return (time, reveal, stride, phase = time * 6.3) => {
     const breath = Math.sin(time * 2.3), hide = 1 - reveal;
     body.position.set(0.07 * stride * Math.sin(phase), 3.28 + 0.04 * breath - 0.47 * hide + 0.08 * stride * Math.cos(phase * 2), 0);
@@ -182,33 +195,12 @@ export function twins({ group, paint }) {
       eyes.position.x = 0.019 * s * twitch;
       jaw.rotation.x = s < 0 ? 0.15 * reveal + 0.069 * sway + 0.12 * twitch : 0.026 * grip;
       shoulder.rotation.set(-0.33 - 0.36 * beat - 0.36 * hide, 0, s * (0.19 + 0.06 * breath));
-      elbow.rotation.x = -0.48 - reveal * (s > 0 ? 0.87 : 0.21) - 0.17 * beat;
+      elbow.rotation.set(-0.48 - reveal * (s > 0 ? 0.87 : 0.21) - 0.17 * beat,0,0);
       wrist.rotation.set(0.11 + 0.19 * grip, 0.26 * s * sway, 0.1 * beat);
       fingers.forEach((finger, i) => {
         finger.rotation.x = -0.22 - 0.31 * Math.sin(time * 3.6 + s - i * 0.34) - 0.23 * hide;
         finger.rotation.z = (i - 2) * (0.052 + 0.043 * sway);
       });
-    }
-    // Alternating tripods. The planted foot slides back in local space as the
-    // torso advances. Solve the knee on the circle between hip and ankle.
-    for (const { thigh, shin, ankle, toes, s, row, hip: socket } of limbs) {
-      const cycle = phase + (s === 1 ? Math.PI : 0) + row * Math.PI;
-      const turns = cycle / (2 * Math.PI), t = turns - Math.floor(turns);
-      // A cubic swing joins the constant-speed stance with equal velocity at both ends.
-      const u = Math.min(t * 2, 1), reachZ = 3.6 * (u * u * (3 - 2 * u) - t - 0.25);
-      const lift = stride * Math.sin(Math.PI * u) ** 2;
-      const foot = ankle.position.set(s * (row ? 1.48 : 2.29), 0.23 + 0.51 * lift, 1.85 * row + stride * reachZ);
-      ankle.rotation.set(0.28 * lift * Math.cos(u * Math.PI), s * (0.35 - row * 0.25), 0);
-      toes.rotation.x = 0.32 * lift;
-      hip.copy(socket).applyMatrix4(body.matrix);
-      const distance = reach.subVectors(foot, hip).length();
-      reach.normalize();
-      const a = 1.63, b = 2.72, along = (a * a - b * b + distance * distance) / (2 * distance);
-      knee.set(s * (row ? 0.78 : 0.54), 0, row || -0.95);
-      knee.addScaledVector(reach, -knee.dot(reach)).normalize().multiplyScalar(Math.sqrt(Math.max(0, a * a - along * along)));
-      knee.add(hip).addScaledVector(reach, along);
-      align(thigh, hip, knee);
-      align(shin, knee, foot);
     }
   };
 }

@@ -34,7 +34,7 @@ async function tour(selection) {
       } catch { /* Some file viewers restrict history changes. */ }
     }
   }
-  home.remove(); // Release the animated background before starting the GPU.
+  home.remove(); // Release the drawing before starting the GPU.
   loading.hidden = false;
   delete page.dataset.screen;
   await import('./loading.js');
@@ -52,7 +52,7 @@ async function boot() {
   if (options.has('studio')) {
     home.remove();
     page.dataset.screen = 'studio';
-    loading.querySelector('h1').textContent = 'Let AI Build the Home';
+    loading.querySelector('h1').textContent = 'AI Studio';
     const { openStudio } = await import('./studio.js');
     return openStudio();
   }

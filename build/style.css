@@ -179,6 +179,32 @@ button:hover,.button:hover,select:hover,.dock button:hover,.dock button[aria-pre
 #offlineGuide h1 { font-size:2em; max-height:none }
 #offlineGuide p { white-space:normal; margin-bottom:14px }
 #offlineGuide pre { background:#153831; color:#fff; padding:16px; border-radius:6px }
+#scareEditor{width:100%;margin:-6px 0 10px;color:var(--ink)}
+#scareBox{width:min(94vw,700px);max-height:94dvh;padding:18px 24px;overflow:auto}
+#scareBox h2{font-size:20px;letter-spacing:-.4px}
+#scareBox .row{margin:0 0 10px;gap:8px}
+#scareBox label{margin:0}
+#scareBox label:has(#scareDoor){flex:2}
+#scareBox .map{height:clamp(180px,30dvh,430px);margin:0 0 9px}
+#scarePlan{touch-action:manipulation}
+.scareKey{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;font-size:13px;font-weight:650;color:#125cb6}
+.scareKey span:nth-child(2){color:#087250}
+.scareKey span:nth-child(3){color:#925300}
+.scareKey span:last-child,#scareList .blocked{color:#b3352d}
+#scareHint,#scareResult{font-size:14px;line-height:1.4;color:var(--mute);margin:10px 0;overflow-wrap:anywhere;white-space:pre-line}
+#scareResult:empty{display:none}
+#scareBox input{display:block;margin-top:4px;width:100%;border-radius:8px;border:1px solid #cad9eb;padding:9px;color:#132843}
+#scareAdd{align-items:end}
+#scareList .row{font-size:13px;background:#f1f6fc;border-radius:9px;padding:5px 8px 5px 12px;overflow-wrap:anywhere}
+#scareList button{padding:6px 10px}
+#scareApply{margin-left:auto}
+@media(max-width:520px){
+  #scareBox{padding:12px}
+  #scareBox button{padding:10px;font-size:13px}
+  #scareBox h2{font-size:17px}
+  #scareBox .map{height:clamp(174px,27dvh,275px)}
+  .scareKey{gap:6px 10px;font-size:12px}
+}
 /* The first page has no dependency on a 3D device. */
 body.ai-start{height:auto;min-height:100dvh;background:radial-gradient(ellipse at 52% 4%,#99cafa,#559be6 42%,#2966b0 76%,#163e77 110%)}
 body.ai-start>:is(main,header,footer),body:not(.ai-start)>#aiWelcome{display:none}

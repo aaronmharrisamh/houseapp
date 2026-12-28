@@ -53,7 +53,7 @@ function blueprint(script,side,used,capacity,compiled) {
   }
   line(35,63,61,63,3,arrow);
   lettering(line,'Send this PNG to a friend!',90,27,2.55,brush(3));
-  lettering(line,'Drop it in House Studio.',90,60,1.9,brush(2));
+  lettering(line,'Drop it in AI Studio.',90,60,1.9,brush(2));
   rect(0,100,512,321,7);
   for(let i=0;i<=side;i+=16){
     const color=i%64===0?4:1;
@@ -123,11 +123,11 @@ export async function readScriptPNG(file,older=false) {
     const {body}=await Solid36.open(pic,side);
     meta=Envelope.inspect(body);
   } catch {
-    throw Error('Cannot read this picture. Open the original House Studio PuttyPNG file. Copying or resizing can change the pixels.');
+    throw Error('Cannot read this picture. Open the original AI Studio PuttyPNG file. Copying or resizing can change the pixels.');
   }
   if (meta.items.length!==1 || !/\.json$/i.test(meta.items[0].name) || meta.params.length ||
       ![0,1].includes(meta.method) || meta.n>maxSource)
-    throw Error('Use a House Studio PuttyPNG with one JSON script.');
+    throw Error('Use an AI Studio PuttyPNG with one JSON script.');
   let raw=meta.body;
   if (meta.method===1) {
     raw=new Uint8Array(meta.n);

@@ -164,7 +164,19 @@ export class Pack {
   async take(value) {
     this.letGo();
     const token = this.token = {}, kind = kinds.get(value.kind), { items, mover, controls, walker, house } = this.tour;
-    if (kind.model) await loadModels([kind.model.file]);
+    const mobile = this.tour.ui.mobile;
+    const placement = mobile?.active && !this.touch.drag && this.selected !== null;
+    if (placement) mobile.beginPlacement(value,kind);
+    try {
+      if (kind.model) await loadModels([kind.model.file]);
+    } catch (error) {
+      if (!placement) throw error;
+      if (token === this.token) {
+        this.select(null);
+        this.tour.ui.message('Could not load this piece.',true);
+      }
+      return;
+    }
     if (token !== this.token) return;
     const hit = controls.pointer.inside ? controls.pick() : null, z = house.levelAt(walker.z).z, at = hit ? [hit.feet[0], hit.feet[1], kind.on === 'floor' ? z : hit.feet[2]] : [walker.x, walker.y, z];
     const item = items.add({ ...value, at, turn: this.turn ?? Math.round(-controls.yaw / 90) * 90 }, true);
@@ -173,9 +185,11 @@ export class Pack {
     const hold = mover.take(item, { feet: [...item.at] });
     Object.assign(hold, { started: true, preview: true, slide: 0, grip: 0 });
     item.group.visible = false;               // until the pointer is over the house
+    if (placement) mobile.showPlacement();
     this.showBar();
   }
   letGo() {
+    this.tour.ui?.mobile?.endPlacement();
     this.token = null;
     if (!this.hand) return;
     const { item } = this.hand, { mover, items } = this.tour;
@@ -199,6 +213,14 @@ export class Pack {
     delete mover.hold.preview;
     mover.drop();
     sound('put');
+    if (ui.mobile?.placing) {
+      // Update the finite stack before the single history snapshot is taken.
+      const slot = this.selected, value = this.slots[slot];
+      this.selected = null;
+      if (value?.count != null) this.slots[slot] = value.count > 1 ? {...value,count:value.count-1} : null;
+      ui.mobile.endPlacement();
+      this.draw(slot);
+    }
     ui.onPlaced?.(item);
     this.showBar();
     if (again && this.selected !== null) {

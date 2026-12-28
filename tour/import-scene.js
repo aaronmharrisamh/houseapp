@@ -2,7 +2,8 @@
 // tour controller so the handles, fading, sounds and chase all work.
 import { Mesh } from 'three';
 import { bool, fract, positionView, screenCoordinate, smoothstep, uniform, vec2 } from 'three/tsl';
-import { prepareHouse, wallLine } from '../v001/house.js';
+import { prepareHouse } from '../v001/house.js';
+import { movingDoorPlan, addThresholds } from '../layout/door-sites.js';
 import { makeMaterials, applyPalette } from '../v001/materials.js';
 import { buildStructure } from '../v001/structure.js';
 import { buildComponents } from '../v001/components.js';
@@ -10,17 +11,6 @@ import { FOOT, toWorld } from './shared/kit.js';
 import { kinds, shapeOf } from './shared/catalog.js';
 import { Doors } from './navigation/doors.js';
 import { Walker } from './navigation/walk.js';
-
-// A porch can start at the outer face of the wall while the room's floor
-// ends on its centerline. Cover only the threshold so there is no gap.
-function threshold({ line, o, t }) {
-  const [nx, ny] = line.normal;
-  const edge = (s, sign) => {
-    const [x, y] = line.at(s), offset = sign * (t / 2 + 0.01);
-    return [x + nx * offset, y + ny * offset];
-  };
-  return { z: o.z0, poly: [edge(o.from, 1), edge(o.to, 1), edge(o.to, -1), edge(o.from, -1)] };
-}
 
 // A Studio group carries portable parts and, optionally, a native catalog
 // design. Only resolve installed kinds and styles with a usable transform.
@@ -107,23 +97,7 @@ export function importScene(data, scene, standard, detailed = false, bind) {
   const numbers = new Map(house.zones.map((room, i) => [room, i + 1]));
   house.zoneAt = (x, y, z) => numbers.get(house.roomAt(house.levelAt(z), x, y)) ?? 0;
 
-  // Remove only the fixed door panels from the drawing copy. Keep the
-  // original openings for the plan, the walk, photos and subsequent saves.
-  const doorways = [];
-  function drawWall(level, wall) {
-    if (wall.kind || !wall.open?.length) return wall;
-    const line = wallLine(wall);
-    const open = line.openings.map(o => {
-      if (o.k !== 'door') return o;
-      const into = o.into === '+y' || o.into === '-x' ? 1 : -1;
-      const opening = { ...o, exterior: wall.ext, z0: level.z + o.sill, z1: level.z + o.head };
-      doorways.push({ wall: wall.id, level, line, o: opening, into, t: house.wallThickness });
-      // V001 generates a solid collider for a locked doorway.
-      return { ...o, k: o.note ? 'locked' : 'opening', auto: false };
-    });
-    return { ...wall, open };
-  }
-  const levels = house.levels.map(level => ({ ...level, walls: level.walls.map(wall => drawWall(level, wall)) }));
+  const {levels, doorways} = movingDoorPlan(house);
   const materials = applyPalette(makeMaterials(data.assets), house.palette, house.surfaceSettings);
   const { groups, colliders } = buildStructure({ ...house, levels }, materials);
   const doors = new Doors(scene, house, standard, doorways);
@@ -155,7 +129,7 @@ export function importScene(data, scene, standard, detailed = false, bind) {
   }
   scene.add(...groups, ...components.groups);
   const walker = new Walker(house, colliders);
-  for (const way of doorways) if (!way.o.note && !way.o.sill) walker.floors.push(threshold(way));
+  addThresholds(walker, doorways);
   const updateFurniture = furnitureFade(furniture);
   // The objects that can have an equal one: all groups that stand in the scene by themselves.
   const pieces = new Map(furniture.map(item => [item.group, item]));

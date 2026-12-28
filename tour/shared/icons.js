@@ -5,6 +5,16 @@ const p = (d, more = '') => `<path d="${d}"${more}/>`, c = (x, y, r, more = '') 
 const FILL = ' class="fill"', SOFT = ' class="soft"';
 
 const SHAPES = {
+  feedback: p('M9 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5M7 9h8m-8 4h4M12 21l1-4 6-6 3 3-6 6Z'),
+  pen: p('M4 20l1-5L17 3l4 4L9 19ZM14 6l4 4M5 15l4 4'),
+  line: p('M4 20 20 4')+c(4,20,1.5,FILL)+c(20,4,1.5,FILL),
+  ellipse: c(12,12,8.6), rectangle: r(3,5,18,14,1),
+  label: p('M5 8V4h14v4M12 4v16m-4 0h8'),
+  eraser: p('m3 14 11-11 7 7-10 10H9ZM8 9l7 7m-4 4h10'),
+  width: p('M4 5h16')+p('M4 11h16',' stroke-width="3"')+p('M4 18h16',' stroke-width="5"'),
+  voice: r(9,2,6,13,3)+p('M5 10v2a7 7 0 0 0 14 0v-2M12 19v3'),
+  dock: p('M5 6h14M5 18h14M12 3v18m-3-10 3-3 3 3m-6 2 3 3 3-3'),
+  action: p('M8 10V7a2 2 0 0 1 4 0v5l5-1a3 3 0 0 1 3 3l-1 5a3 3 0 0 1-3 2H11c-1.3 0-2-.5-3-1.5L4 15a1.7 1.7 0 0 1 2-2.6l2 1.2V10ZM4.5 8a5.5 5.5 0 1 1 11 0'),
   floorGrid: p('M3 3h18v18H3ZM3 9h18M3 15h18M9 3v18m6-18v18'),
   roomSize: p('M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10'),
   toBar: p('M3 7h4l3 2v3l-3 1H3zM10 10h2V6a4 4 0 0 1 8 0v6l-3 3h-3l3-4V6a1 1 0 0 0-2 0v5M2 3l2 1m3-2v1.5') +
@@ -23,7 +33,7 @@ const SHAPES = {
   muted: p('M3 9h4l5-4v14l-5-4H3ZM16 9l6 6M22 9l-6 6'),
   portrait: r(6,2,12,20,3) + p('M11 19h2'),
   landscape: r(2,6,20,12,3) + p('M19 11v2'),
-  crouch: c(15.2,6,2.15,FILL) + p('M12.6 9.4 8 13.5l6 1.1-2.5 5h4m-3-10.2 3 2.8h4.2M8 13.5l-2.5 5.8h3M4 3.5h6'),
+  settings: p('M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9') + c(8,6,2) + c(16,12,2) + c(10,18,2),
   expandTools: p('M6 17V6h11M6 6l12 12'),
   jump: c(11,4.3,2.1,FILL) + p('M4.6 5.2 8 8.8l4-.9 3.4-.9L19 2.5M12 8l-1 5.3 4.8-2.1 3.5 4.2M11 13.3 7.5 18 3 16.5M7.5 21.5h8.8'),
   door: p('M3 21h18M5 21V3h14v18M14 12h1'),

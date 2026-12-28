@@ -20,7 +20,7 @@ export class TouchTravel {
     const angle = controls.yaw * Math.PI / 180, sin = Math.sin(angle), cos = Math.cos(angle);
     const distance = k * controls.ability;
     controls.walker.move((this.side*cos + this.ahead*sin) * distance, (this.ahead*cos - this.side*sin) * distance);
-    controls.turnBy(0, this.pitch * amount);
+    controls.turnBy(0, this.pitch * amount, 'mobile');
     this.side *= 1-k;
     this.ahead *= 1-k;
     this.pitch *= 1-amount;

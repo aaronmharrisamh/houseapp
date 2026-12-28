@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "House Studio furniture pack F001",
+  "title": "AI Studio furniture pack F001",
   "description": "Use feet. Place the origin at the bottom center. X points right, Y points back and Z points up. Use unique IDs and place each base before its variants. Run the pack check to verify hashes, box limits and action targets.",
   "type": "object",
   "required": ["format", "schemaVersion", "name", "items"],

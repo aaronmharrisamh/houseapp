@@ -345,7 +345,14 @@
     "opening": {
       "type": "object",
       "required": ["k","between"],
+      "if": {"required":["scarePoints"]},
+      "then": {"properties":{"k":{"const":"door"}}},
       "properties": {
+        "scarePoints": {
+          "type":"array","maxItems":8,
+          "items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"number","minimum":-10000,"maximum":10000}},
+          "description":"Optional [x,y] points in feet on either side of this door. Leave out for automatic placement."
+        },
         "id": {"$ref":"#/$defs/id"},
         "k": {"enum":["window","door","opening"]},
         "between": {
