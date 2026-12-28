@@ -1,8 +1,8 @@
 {
   "name": "House Studio",
   "contract": 1,
-  "aiVersion": "V004",
-  "releaseDate": "2026-12-27",
+  "aiVersion": "V005",
+  "releaseDate": "2026-12-28",
   "first": "start.md",
   "procedure": "procedure.md",
   "phases": [
@@ -65,7 +65,23 @@
       512
     ]
   },
+  "python": {
+    "guide": "python.md",
+    "runtime": "Python 3.8+ standard library. Save both files together beside this guide.",
+    "files": [
+      "housepng.py",
+      "puttypng.py"
+    ],
+    "core": "PuttyPNG Mark 2 2.38.3",
+    "coreSha256": "c99b9f55dcfe6295980a3f6fdb17a1b34ceaae807a17101e983a94dbab5a9266",
+    "format": "puttypng-format.md",
+    "read": "Use housepng.py for PPB1 (8-bit RGB or RGBA) and native (16-bit RGBA). The standalone puttypng.py reads native PNGs only.",
+    "write": "Rewrap one unchanged file as a native solid PNG. The artwork changes.",
+    "restore": "Use Studio or HousePNG.mjs to expand and validate a house, restore matching source or compile an edited draft."
+  },
   "tools": [
+    "housepng.py",
+    "puttypng.py",
     "HousePNG.mjs",
     "Builder.mjs",
     "Preview.mjs",
@@ -73,8 +89,12 @@
   ],
   "runtime": "Optional Node 24 tools. For rendered previews use Chrome. Keep Preview.mjs inside the complete site's build folder, or add --site with the full HTTP(S) address of a trusted viewer or Studio page.",
   "commands": [
+    "python housepng.py inspect home.png",
+    "python housepng.py read home.png extracted",
+    "python housepng.py rewrap home.png native.png",
     "node HousePNG.mjs draft.json home.png",
     "node HousePNG.mjs home.png restored.json",
+    "node HousePNG.mjs home.png restored.house.gz",
     "node Builder.mjs report draft.json",
     "node Builder.mjs match chair 2.5,2.5,3 floor",
     "node Builder.mjs catalog leather-sofa",
@@ -87,6 +107,6 @@
     "node Preview.mjs home.house.gz review.png --inspect"
   ],
   "output": "House Studio PuttyPNG when possible. Otherwise return plain JSON for Script. Optional compiled viewer export in V001 gzip. Use fresh output paths. Never include source photos.",
-  "softwareVersion": "0.7.5",
-  "workspace": "./AaronsHouseViewer-0.7.5-AI-V004-2026-12-27.zip"
+  "softwareVersion": "0.7.6",
+  "workspace": "./AaronsHouseViewer-0.7.6-AI-V005-2026-12-28.zip"
 }
