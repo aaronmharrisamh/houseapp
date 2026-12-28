@@ -239,7 +239,31 @@
         "cast": { "type": "boolean" },
         "door": { "$ref": "#/$defs/label" },
         "blocks": { "type": "array", "maxItems": 4000, "items": { "$ref": "#/$defs/block" } },
-        "parts": { "type": "array", "maxItems": 60000, "items": { "$ref": "#/$defs/part" } }
+        "parts": { "type": "array", "maxItems": 60000, "items": { "$ref": "#/$defs/part" } },
+        "at": { "$ref": "#/$defs/point3" },
+        "turn": { "type": "number" },
+        "tree": { "$ref": "#/$defs/tree" }
+      },
+      "dependentRequired": { "tree": ["at", "turn"] }
+    },
+    "tree": {
+      "type": "object", "required": ["species", "height", "spread"], "additionalProperties": false,
+      "description": "A recipe for the tree engine. The group is outside or fixed and has an empty parts list. Viewers before 0.7.5 leave the tree out.",
+      "properties": {
+        "species": { "enum": ["maple", "oak", "pine"] },
+        "height": { "type": "number", "minimum": 3, "maximum": 120, "description": "Feet from the ground to the top." },
+        "spread": {
+          "oneOf": [
+            { "type": "number", "minimum": 1, "maximum": 100 },
+            { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 1, "maximum": 100 } }
+          ],
+          "description": "Feet across, or [width, depth]."
+        },
+        "trunk": { "type": "number", "minimum": 0.05, "maximum": 12, "description": "Trunk diameter in feet. The height gives the default." },
+        "leaves": { "type": "number", "minimum": 0, "maximum": 2, "default": 1, "description": "Leaf density. 0 gives a bare tree." },
+        "season": { "enum": ["spring", "summer", "autumn", "winter"], "default": "summer" },
+        "seed": { "type": "integer", "minimum": 1, "maximum": 9999, "default": 1, "description": "Each number gives a different form." },
+        "finish": { "type": "string", "description": "One finish for all the leaves." }
       }
     },
     "block": {

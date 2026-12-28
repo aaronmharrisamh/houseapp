@@ -34,7 +34,10 @@ import { EYE } from '../tour/navigation/walk.js';
 import { Controls } from '../tour/navigation/controls.js';
 import { FloorPlan } from '../tour/navigation/plan.js';
 import { makeLight, makeMirrors, restoreLight } from '../tour/lighting/light.js';
-import { makeVisibility } from '../tour/lighting/visible.js';
+import { makeVisibility, roomFinder } from '../tour/lighting/visible.js';
+import { makeCopies } from '../tour/copies.js';
+import { makeWelds } from '../tour/weld.js';
+import { plantTrees } from '../tour/trees.js';
 import { simpleSurfaces } from '../tour/lighting/easy.js';
 import { Interface } from '../tour/controls/ui.js';
 import { MobileControls, compact } from '../tour/controls/mobile.js';
@@ -84,6 +87,8 @@ export async function start(entry) {
   await loading.paint();
   let furnished = true;
   const light = makeLight(renderer, scene, camera, house, { fixed: structure, furniture });
+  const trees = plantTrees(scene, structure, house, light.sun);
+  const roomsOf = roomFinder(house), copies = makeCopies(scene, imported.objects, roomsOf);
   const mirrors = makeMirrors(scene, items, house);
   const picker = new Picker(light.tracer, items, light.windows, doors);
   // The light follows the furniture and the doors. The page collects the changes of one moment.
@@ -174,6 +179,9 @@ export async function start(entry) {
   // Compile the fading variant too, before a door first approaches the camera.
   const samples = doors.samples();
   scene.add(samples);
+  await trees.ready;
+  trees.sample(true);
+  trees.look(camera, true);
   loading.stage('lighting', 'Indexing rooms and furniture');
   await light.tracer.prepare();
   loading.stage('shaders');
@@ -183,7 +191,7 @@ export async function start(entry) {
   await loading.paint();
 
   const fixedBlocks = entry.data.groups.filter(g => g.kind === 'fixed').flatMap(g => g.blocks ?? []);
-  const tour = { adaptive: () => automaticMode(level), packageFurniture: furniture, fixedBlocks, materials, budget, resolution, setQuality, quality: () => level, showFurniture, furnished: () => furnished, items, rooms, doors, stranger, picker, mover, light, furnishing: entry.key, furnishings, quiet, calm, parts, photos: house.views.length > 0, version: globalThis.HOUSE_VERSION ?? 'in development', mirrors, resize, canvas, house, scene, camera, renderer, walker, controls, plan, toWorld, EYE, hold: false };
+  const tour = { adaptive: () => automaticMode(level), packageFurniture: furniture, fixedBlocks, materials, budget, resolution, setQuality, quality: () => level, showFurniture, furnished: () => furnished, items, rooms, doors, stranger, picker, mover, light, furnishing: entry.key, furnishings, quiet, calm, parts, photos: house.views.length > 0, version: globalThis.HOUSE_VERSION ?? 'in development', mirrors, resize, canvas, house, scene, camera, renderer, walker, controls, plan, trees, copies, toWorld, EYE, hold: false };
   tour.pictures = 0;
   tour.surfaces = surfaces;
   const profiler = tour.profiler = new Profiler(tour);
@@ -202,6 +210,7 @@ export async function start(entry) {
     const stairs = Math.abs(house.levelAt(walker.z).z - walker.z) > .01;
     const unknownMirror = mirror == null && Object.values(mirrors.planes).some(m => m.visible);
     tour.visibility?.update(p.x / FOOT, -p.z / FOOT, p.y / FOOT, mirror, tour.showAll || stairs || unknownMirror);
+    trees.look(camera, tour.showAll || Object.values(mirrors.planes).some(m => m.visible));
     meter?.mark('Visibility');
     doors.look(camera);
     meter?.mark('Door fading');
@@ -209,7 +218,10 @@ export async function start(entry) {
     imported.updateFurniture(walker);
     updateLamps(camera);
     meter?.mark('Furniture fading');
+    tour.welds?.begin();
+    const drawn = performance.now();
     surfaces.draw(meter ?? (profiler.timing ? profiler : null));
+    tour.welds?.end(performance.now() - drawn, renderer.info.render.drawCalls);
   };
   let marked = '', rings = '', turnOf = 0;
   tour.step = seconds => {
@@ -272,8 +284,9 @@ export async function start(entry) {
     tour.step(Math.min(0.1, seconds));
     // A piece that was moved goes back into the drawing of its room a moment later.
     if (items.dirty.size && !items.busy && now - items.touched > 200 && items.settle()) still = 0;
+    if (tour.welds?.step()) still = 0;
     meter?.mark('Furniture batching');
-    const c = camera, next = [light.tracer.version, tour.visibility?.version, surfaces.active, ...light.gain.value.toArray(), items.moves, walker.ghost, doors.version, marked, rings, ...c.position, ...c.quaternion, c.fov, level, resolution.shadowScale, canvas.width, canvas.height, furnished, light.sun.shadow.needsUpdate].join();
+    const c = camera, next = [light.tracer.version, tour.visibility?.version, trees.version, tour.welds?.version, surfaces.active, ...light.gain.value.toArray(), items.moves, walker.ghost, doors.version, marked, rings, ...c.position, ...c.quaternion, c.fov, level, resolution.shadowScale, canvas.width, canvas.height, furnished, light.sun.shadow.needsUpdate].join();
     still = next === state ? still + 1 : 0;
     state = next;
     if (still > 8 && !tour.shutter) { budget.gap(); meter = null; return; }
@@ -349,10 +362,14 @@ export async function start(entry) {
   loading.stage('preview');
   await warmUp(tour, mirrors, scene);
   scene.remove(samples);
+  trees.sample(false);
   status.textContent = renderer.backend.isWebGPUBackend ? 'WebGPU is active' : 'WebGL 2 is active';
   loading.finish();
-  tour.visibility = makeVisibility({house,light,structure,furniture,items,doors,rooms});
+  tour.visibility = makeVisibility({house,light,structure,furniture,items,doors,rooms,copies:copies.lists,roomsOf});
   items.onSettled = tour.visibility.refresh;
+  // The trim of a floor is not in one room, so it always draws.
+  const trim = structure.slice(0, house.levels.length).map(group => ({ group, always: true }));
+  tour.welds = makeWelds({ scene, objects: [...trim, ...imported.objects], roomsOf, walker, visibility: tour.visibility });
   tour.blueprintChanged();
   page.dataset.ready = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
   canvas.focus({ preventScroll: true });

@@ -6,7 +6,7 @@ const solid = m => m && m.visible !== false && !(m.transparent && m.opacity < 0.
 
 // The triangles of a mesh in the space of root.
 function pointsOf(mesh, root = null) {
-  const g = mesh.geometry, p = g.attributes.position, index = g.index, n = index ? index.count : p.count, out = new Float32Array(n * 3), v = new THREE.Vector3();
+  const g = mesh.userData.pick ?? mesh.geometry, p = g.attributes.position, index = g.index, n = index ? index.count : p.count, out = new Float32Array(n * 3), v = new THREE.Vector3();
   const m = root ? new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(mesh.matrixWorld) : mesh.matrixWorld;
   for (let i = 0; i < n; i++) v.fromBufferAttribute(p, index ? index.getX(i) : i).applyMatrix4(m).toArray(out, i * 3);
   return out;

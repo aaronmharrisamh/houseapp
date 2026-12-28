@@ -539,6 +539,11 @@
           "description": "[x,y,z] shift in the anchor frame before applying turn."
         },
         "finish": {"type":"string"},
+        "species": {"enum":["maple","oak","pine"],"description":"Give each new tree a species. The tree engine grows the trunk, branches and leaves to fit size."},
+        "season": {"enum":["spring","summer","autumn","winter"],"description":"Season of a tree. Default summer. Maple and oak have no leaves in winter."},
+        "seed": {"type":"integer","minimum":1,"maximum":9999,"description":"Form and turn of a tree. The default comes from its ID. Give each tree its own seed."},
+        "leaves": {"type":"number","minimum":0,"maximum":2,"description":"Leaf density of a tree. Default 1."},
+        "trunk": {"type":"number","minimum":0.05,"maximum":12,"description":"Trunk diameter of a tree in feet. The height gives the default."},
         "lit": {"type":"boolean","description":"Set true on a fireplace to add flames, embers and warm light in the detailed viewer."},
         "counter": {"type":"string"},
         "hardware": {"type":"string"},
@@ -605,9 +610,9 @@
         }
       },
       "anyOf": [{"required":["room"]},{"required":["attach"]},{"required":["at"]}],
-      "dependentRequired": {"side":["room"]},
+      "dependentRequired": {"side":["room"],"season":["species"],"seed":["species"],"leaves":["species"],"trunk":["species"]},
       "not": {
-        "anyOf": [{"required":["at","side"]},{"required":["at","attach"]},{"required":["attach","side"]},{"required":["lit"],"properties":{"kind":{"not":{"const":"fireplace"}}}}]
+        "anyOf": [{"required":["at","side"]},{"required":["at","attach"]},{"required":["attach","side"]},{"required":["lit"],"properties":{"kind":{"not":{"const":"fireplace"}}}},{"required":["species"],"properties":{"kind":{"not":{"const":"tree"}}}}]
       },
       "if": {"properties":{"kind":{"const":"library"}}},
       "then": {"required":["model"],"not":{"required":["size"]}},

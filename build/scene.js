@@ -7,6 +7,7 @@ import { sky } from '../v001/textures.js';
 import { buildStructure, moveDoors } from '../v001/structure.js';
 import { addSillColliders } from '../layout/walls.js';
 import { buildComponents } from '../v001/components.js';
+import { detailTrees, treeMesh, treesIn } from '../v001/tree-mesh.js';
 import { EYE, Walker } from '../v001/walk.js';
 import {createWorld} from './world.js';
 import {createDisplay} from './renderer.js';
@@ -103,12 +104,31 @@ export async function createScene(canvas,onMove = () => {},onLighting = () => {}
   const controls = {yaw:0,pitch:0,eye:EYE,fov:62};
   let house, walker, doors=[], groups=[], movable=[], active, shown=true;
   let stats = {built:0,reused:0};
-  let world, version=0, loaded, waiting=Promise.resolve();
+  let world, version=0, loaded, waiting=Promise.resolve(), trees=[];
   const draw = () => {
     if (display.lost) return;
     if (world) world.draw();
-    else renderer.render(scene,camera);
+    else {
+      detailTrees(trees,camera);
+      renderer.render(scene,camera);
+    }
   };
+  // Show a changed tree while a control moves. The next load makes the same tree part of the house.
+  function showTree(item) {
+    const finish=item.tree.finish && active.palette[item.tree.finish];
+    for (const root of [scene,world?.scene]) {
+      const group=root?.children.find(g=>g.userData.id===item.name && g.userData.kind==='outside');
+      const old=group?.children.find(o=>o.userData.tree);
+      if (!old) continue;
+      group.remove(old);
+      group.add(treeMesh(item,finish));
+      group.updateMatrixWorld(true);
+    }
+    trees=treesIn(groups);
+    world?.replant();
+    sun.shadow.needsUpdate=true;
+    draw();
+  }
   const fidelity = () => world?.stats??{quality:'draft',samples:0,settled:true};
   function cancel(){
     version++;
@@ -242,6 +262,7 @@ export async function createScene(canvas,onMove = () => {},onLighting = () => {}
       walker = new Walker(next,records.flatMap(r=>r.colliders));
       movable = records.flatMap(r=>r.furniture);
       groups = records.flatMap(r=>r.groups);
+      trees = treesIn(groups);
       scene.add(...groups);
       aimSun(sun,house);
       setFurniture(data.settings?.furnished ?? true);
@@ -258,6 +279,7 @@ export async function createScene(canvas,onMove = () => {},onLighting = () => {}
     } catch (error) {
       for (const g of groups) scene.remove(g);
       ({house,walker,doors,movable,groups,route} = before);
+      trees = treesIn(groups);
       camera.copy(before.camera);
       Object.assign(controls,before.controls);
       release(pending,active);
@@ -358,5 +380,5 @@ export async function createScene(canvas,onMove = () => {},onLighting = () => {}
       if (loaded) onRestore();
     }
   });
-  return {load,draw,look,go,furniture,quality,fidelity,settled,get scene(){return world?.scene??scene;},camera,get renderer(){return renderer;},controls,get stats(){return stats;},get house(){return house;},get walker(){return walker;}};
+  return {load,draw,showTree,data:()=>loaded,look,go,furniture,quality,fidelity,settled,get scene(){return world?.scene??scene;},camera,get renderer(){return renderer;},controls,get stats(){return stats;},get house(){return house;},get walker(){return walker;}};
 }

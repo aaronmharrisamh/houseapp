@@ -8,6 +8,8 @@ export function showOriginal(piece, show, removed) {
   piece.removed = removed;
   piece.group.visible = show && !removed;
   for (const block of piece.blocks) block.off = !piece.group.visible;
+  // The copies and the joined meshes of a room show or hide this piece.
+  for (const update of piece.drawn ?? []) update(piece);
 }
 
 export function editable(tour, piece) {

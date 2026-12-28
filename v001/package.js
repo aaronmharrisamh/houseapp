@@ -1,5 +1,6 @@
 // One offline format for the browser and the authoring tools. A file contains no executable code.
 import {checkProperty} from './property.js';
+import {treeRecipe} from './trees.js';
 export const FORMAT = 'HarrisXR.House', VERSION = 'V001';
 const MiB = 1024 * 1024;
 export const MAX_FILE = 48 * MiB, MAX_DATA = 96 * MiB;
@@ -142,6 +143,11 @@ export function validateHouse(p) {
     check(text(g.name) && !names.has(g.name) && ['fixed','outside','furniture','decoration'].includes(g.kind)
       && (g.kind !== 'decoration' || doors.has(g.door)) && list(g.parts, 60000) && list(g.blocks, 4000), 'a part group');
     names.add(g.name);
+    if (g.tree !== undefined) {
+      check(['outside','fixed'].includes(g.kind) && vector(g.at, 3) && number(g.turn), 'the position of the tree ' + g.name);
+      try { treeRecipe(g.tree); } catch (e) { throw new Error('Invalid house file. ' + g.name + ': ' + e.message); }
+      cost += 2000;
+    }
     for (const b of g.blocks) check(vector(b.a, 2) && vector(b.b, 2) && number(b.r) && b.r >= 0 && number(b.z0) && number(b.z1), 'an obstacle');
     for (const part of g.parts) {
       check(list(part, 4, 4) && ++count <= 80000, 'the part count');

@@ -3,7 +3,7 @@ import { Kit } from '../v001/kit.js';
 import { feet, bounds, validId } from './shell.js';
 import { fitted } from './fitted.js';
 import { furnish } from './furnish.js';
-import { outdoor } from './outdoor.js';
+import { outdoor, treeItem, treeSize } from './outdoor.js';
 import library from '../build/library.json' with {type:'json'};
 export { library };
 
@@ -137,7 +137,7 @@ export function addItems(data, items=[]) {
         design={model:s.model,style};
       }
       if(s.size && (!Array.isArray(s.size)||s.size.length!==3)) throw Error('Use [width,depth,height].');
-      const size=entry?['x','y','z'].map(a=>entry.box[a][1]-entry.box[a][0]):(s.size??type.size).map(feet);
+      const size=entry?['x','y','z'].map(a=>entry.box[a][1]-entry.box[a][0]):(s.size??treeSize(s)??type.size).map(feet);
       if(s.kind==='kitchen' && s.units) {
         if(!Array.isArray(s.units)||!s.units.length||s.units.length>64 || s.units.some(u=>!Number.isFinite(u.width)||u.width<=0))
           throw Error('Give each kitchen unit a width in inches.');
@@ -146,9 +146,10 @@ export function addItems(data, items=[]) {
       if(size.some(n=>n<=0 || n>400)) throw Error('Use positive sizes up to 400 feet.');
       const {at,turn}=position(s,rooms,byId,size[1],model.wallThickness,entry);
       const k=new Recorder();
-      k.at(...at,turn,()=>type.draw(k,s,...size));
+      const tree=treeItem(s,at,size);
+      if(!tree) k.at(...at,turn,()=>type.draw(k,s,...size));
       if ((count+=k.shapes.length)>80000) throw Error('The house exceeds 80000 parts.');
-      const group={name:s.id,kind:s.kind==='custom'&&s.movable?'furniture':type.kind,at,turn,parts:k.shapes,blocks:k.blocks};
+      const group={name:s.id,kind:s.kind==='custom'&&s.movable?'furniture':type.kind,at,turn,parts:k.shapes,blocks:k.blocks,...tree};
       if(s.lit) group.hearth={at,turn,size};
       if(entry) {
         group.design=design;

@@ -55,8 +55,8 @@
     {"id":"roof", "kind":"roof", "at":[14.5,9.25,10], "size":[20,31,4.5], "turn":90},
     {"id":"porch", "kind":"porch", "at":[4.5,-2.5], "size":[8,5,9]},
     {"id":"lawn", "kind":"custom", "at":[0,0], "parts":[["box","grass",[[-50,80],[-50,70],[-0.25,-0.02]]]]},
-    {"id":"maple", "kind":"tree", "at":[3,25], "size":[10,9,14], "evidence":"estimated"},
+    {"id":"maple", "kind":"tree", "species":"maple", "at":[3,25], "size":[10,9,14], "evidence":"estimated"},
     {"id":"laurel", "kind":"shrub", "at":[16,22], "size":[7,4,4]},
-    {"id":"birch", "kind":"tree", "at":[-6,14], "size":[9,8,13], "finish":"autumn2"}
+    {"id":"birch", "kind":"tree", "species":"maple", "at":[-6,14], "size":[9,8,13], "season":"autumn"}
   ]
 }

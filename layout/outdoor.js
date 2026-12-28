@@ -1,3 +1,5 @@
+import { species, seasons, treeBlock, treeRecipe } from '../v001/trees.js';
+
 // Outdoor parts use feet. The origin is the center of the base. The front faces -y.
 const span = (r, center = 0) => [center - r, center + r];
 const part = (size, description, draw) => ({ size, kind:'outside', description, draw });
@@ -114,7 +116,7 @@ export const outdoor = {
     k.block(span(.85*x),span(.85*y),[0,.91*h]);
   }),
 
-  tree: part([12,11,20], 'Deciduous tree with a forked trunk. Finish sets the leaf color.', (k,s,w,d,h) => {
+  tree: {...part([12,11,20], 'Tree from the tree engine. Always set species to maple, oak or pine. Size is [spread, depth, height] in feet. Larger trees get more branches and leaves. Optional: season, seed from 1 to 9999 for a different form, leaves from 0 to 2 for the density, trunk for the diameter in feet, and finish for one leaf color. A tree without species keeps the simple shape of earlier houses.', (k,s,w,d,h) => {
     const r=Math.min(w,d,h)*.042;
     k.post('bark',0,0,[0,.72*h],r,.28*r,10);
     k.block(span(r),span(r),[0,.72*h]);
@@ -124,7 +126,7 @@ export const outdoor = {
       k.ball(s.finish??(i%3?'hedge':'leaf'),u,v,z,1,.21*w,.21*d,.18*h,10);
     }
     k.ball(s.finish??'leaf',0,0,.8*h,1,.29*w,.29*d,.2*h,12);
-  }),
+  }), species:Object.fromEntries(Object.entries(species).map(([id,{size:[wide,high]}])=>[id,{size:[wide,wide,high]}])), seasons },
 
   shrub: part([4,3,3], 'Low clipped shrub. Finish sets the leaf color.', (k,s,w,d,h) => {
     k.ball(s.finish??'hedge',0,0,.5*h,1,w*.4,d*.4,.5*h,12);
@@ -135,3 +137,25 @@ export const outdoor = {
     k.block(span(w*.4),span(d*.4),[0,.85*h]);
   })
 };
+
+// A tree with a species is a recipe, not a list of parts. The name gives the seed, so a row of
+// trees does not look the same but can still share shapes.
+export const treeSeed = s => s.seed ?? 1+[...s.id].reduce((n,c)=>(n*31+c.charCodeAt(0))%9973,7);
+const settings = ['species','season','seed','leaves','trunk'];
+export function treeItem(s,at,size) {
+  if(s.kind!=='tree' || s.species===undefined) {
+    const extra=settings.find(key=>s[key]!==undefined);
+    if(extra) throw Error(s.kind==='tree'?'Give the tree a species: '+Object.keys(species).join(', ')+'.':'Use '+extra+' only for a tree.');
+    return null;
+  }
+  const {season,leaves,trunk,finish}=s, [w,d,h]=size;
+  const seed=treeSeed(s);
+  const tree=treeRecipe(JSON.parse(JSON.stringify({species:s.species,height:h,spread:w===d?w:[w,d],season,leaves,trunk,seed,finish})));
+  return {tree,blocks:[treeBlock(tree,at)]};
+}
+// A tree with no size gets the usual size, up to 12 percent smaller or larger.
+export function treeSize(s) {
+  if(s.kind!=='tree' || !Object.hasOwn(species,s.species??'')) return null;
+  const part=.88+.24*(treeSeed(s)*.618%1);
+  return outdoor.tree.species[s.species].size.map(v=>Math.round(v*part*10)/10);
+}

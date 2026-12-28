@@ -217,7 +217,7 @@ function renderPasses(renderer, scene, camera, light) {
     const seenKeys = new Set(), id = n => n?.id ?? 0, sideways = t => (t ? `${t.wrapS}${t.magFilter}${t.minFilter}` : '');
     scene.traverse(o => {
       if (!o.isMesh || !o.visible) return;
-      const m = o.material, key = [m.type, id(m.colorNode), id(m.roughnessNode), id(m.normalNode), id(m.emissiveNode), id(m.opacityNode), m.side, m.transparent, m.alphaTest > 0, !!m.map, !!m.normalMap, !!m.roughnessMap, !!m.metalnessMap, !!m.aoMap, sideways(m.scanColor), sideways(m.scanDetail), sideways(m.map), Object.keys(o.geometry.attributes).join()].join();
+      const m = o.material, key = [m.type, id(m.colorNode), id(m.roughnessNode), id(m.normalNode), id(m.emissiveNode), id(m.opacityNode), m.side, m.transparent, m.alphaTest > 0, !!m.map, !!m.normalMap, !!m.roughnessMap, !!m.metalnessMap, !!m.aoMap, sideways(m.scanColor), sideways(m.scanDetail), sideways(m.map), !!o.isInstancedMesh, Object.keys(o.geometry.attributes).join()].join();
       if (seenKeys.has(key)) { o.visible = false; meshes.push([o, 'visible']); } else { seenKeys.add(key); if (o.frustumCulled) { o.frustumCulled = false; meshes.push([o, 'frustumCulled']); } }
     });
     // three.js waits for the next picture between the shaders. There is no picture yet, so it does not need to wait.

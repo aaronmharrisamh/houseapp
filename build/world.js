@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {prepareHouse} from '../v001/house.js';
 import {buildStructure} from '../v001/structure.js';
 import {buildComponents} from '../v001/components.js';
+import {detailTrees,treesIn} from '../v001/tree-mesh.js';
 import {addZones} from './engine/zones.js';
 import {filesReady} from './engine/assets.js';
 import {highMaterials} from './engine/palette.js';
@@ -108,6 +109,7 @@ export async function createWorld(renderer,camera,data,quality,shown,doorState,c
     const stats={settled:light.preview,quality:light.preview?'preview':'final',mirrors:mirrors.list().length,
       lamps:lamps.length+objects.reduce((n,o)=>n+(o.lamps?.length??0),0),
       samples:light.tracer?.samples??0,probes:light.tracer?.probeCount??0};
+    let trees=treesIn(more.concat(fixed));
     let changedAt=0, refresh=!light.preview, disposed=false, running=false, failure=null;
     const waiters=[];
     const notify=error=>{for(const fn of waiters.splice(0))fn(error);};
@@ -131,6 +133,7 @@ export async function createWorld(renderer,camera,data,quality,shown,doorState,c
       const {x,y,z}=camera.position;
       const eye=[x/FOOT,-z/FOOT,y/FOOT];
       mirrors.update(...eye,undefined,furniture,camera);
+      detailTrees(trees,camera);
       light.expose(...eye,Infinity);
       light.fitContact(renderer.domElement.width*renderer.domElement.height);
       light.draw();
@@ -167,7 +170,12 @@ export async function createWorld(renderer,camera,data,quality,shown,doorState,c
       for(const g of movable)g.visible=on;
       changed();
     }
-    return {scene,light,draw,step,show,stats,settled,dispose:()=>{
+    // The editor put a changed tree in the scene.
+    function replant(){
+      trees=treesIn(scene.children);
+      light.shadows();
+    }
+    return {scene,light,draw,step,show,replant,stats,settled,dispose:()=>{
       disposed=true;
       notify(Error('Superseded view.'));
       if(!running)dispose();

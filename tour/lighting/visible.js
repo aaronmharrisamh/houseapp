@@ -103,23 +103,51 @@ function compute(tree,rooms) {
   }).finally(()=>worker.terminate());
 }
 
-export function makeVisibility({house,light,structure,furniture,items,doors,rooms}) {
-  const zones=house.zones, ids=new Map(zones.map((r,i)=>[r.id,i]));
-  const groups=[], live=[], box=new Box3();
-  let lists, previous, revision=0;
-  const state={active:false,hidden:0,update,refresh,version:0};
-  light.sun.shadow.camera.layers.enable(SUN_ONLY);
-  const data=zones.map(r=>({poly:r.poly,z:r.level.z,up:!!r.ceilingHoles?.length,down:!!r.floorHoles?.length}));
-  if (zones.length<2 || zones.length>128 || !light.tracer.fixed || ids.size!==zones.length) {
-    state.ready=Promise.resolve();
-    return state;
-  }
-  const bounds=data.map(({poly,z})=>{
+const roomData = zones => zones.map(r=>({poly:r.poly,z:r.level.z,up:!!r.ceilingHoles?.length,down:!!r.floorHoles?.length}));
+
+// Returns a function that gives the indices of the rooms that a mesh touches. An outdoor mesh
+// or a mesh that is partly outside gives null. It must always draw.
+export function roomFinder(house) {
+  const box=new Box3();
+  const bounds=roomData(house.zones).map(({poly,z})=>{
     const x=poly.map(p=>p[0]), y=poly.map(p=>p[1]);
     const top=Math.min(...house.levels.filter(l=>l.z>z).map(l=>l.z),z+16);
     return [Math.min(...x),Math.max(...x),Math.min(...y),Math.max(...y),z,top];
   });
   const extents=[0,1,2,3].map(i=>(i%2?Math.max:Math.min)(...bounds.map(b=>b[i])));
+  // Intersect the entire world box, including long pieces across a doorway.
+  return mesh=>{
+    const g=mesh.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    box.copy(g.boundingBox).applyMatrix4(mesh.matrixWorld);
+    const a=box.min,b=box.max,indices=[];
+    if (a.x/FOOT<extents[0]-.5 || b.x/FOOT>extents[1]+.5 ||
+        -b.z/FOOT<extents[2]-.5 || -a.z/FOOT>extents[3]+.5) return null;
+    // A porch or a planter can lie inside the floor's bounding rectangle
+    // but outside the rooms. Keep any such exposed piece visible.
+    const level=house.levelAt((a.y+b.y)/2/FOOT);
+    for (const x of [a.x,b.x]) for (const y of [-a.z,-b.z]) {
+      if (!house.roomAt(level,x/FOOT,y/FOOT)) return null;
+    }
+    for (const [i,[x0,x1,y0,y1,z0,z1]] of bounds.entries()) {
+      if (a.x/FOOT<=x1+.3 && b.x/FOOT>=x0-.3 && -b.z/FOOT<=y1+.3 && -a.z/FOOT>=y0-.3 &&
+          a.y/FOOT<z1-.01 && b.y/FOOT>z0+.01) indices.push(i);
+    }
+    return indices.length?indices:null;
+  };
+}
+
+export function makeVisibility({house,light,structure,furniture,items,doors,rooms,copies=[],roomsOf=roomFinder(house)}) {
+  const zones=house.zones, ids=new Map(zones.map((r,i)=>[r.id,i]));
+  const groups=[], live=[];
+  let lists, previous, revision=0;
+  const state={active:false,hidden:0,update,refresh,join,leave,version:0};
+  light.sun.shadow.camera.layers.enable(SUN_ONLY);
+  const data=roomData(zones);
+  if (zones.length<2 || zones.length>128 || !light.tracer.fixed || ids.size!==zones.length) {
+    state.ready=Promise.resolve();
+    return state;
+  }
   const nextFrame=()=>new Promise(requestAnimationFrame);
   const started=performance.now();
   state.ready=nextFrame().then(()=>compute(light.tracer.fixed,data)).then(async result=>{
@@ -148,6 +176,7 @@ export function makeVisibility({house,light,structure,furniture,items,doors,room
       const wait=yieldIfBusy();
       if (wait) await wait;
     }
+    for (const {mesh,rooms} of copies) if (rooms) add(groups,mesh,rooms);
     for (const d of doors.list) {
       const sides=d.rooms.map(id=>ids.get(id));
       for (const leaf of d.leaves) leaf.group.traverse(mesh=>add(groups,mesh,sides));
@@ -164,27 +193,25 @@ export function makeVisibility({house,light,structure,furniture,items,doors,room
     list.push({mesh,indices});
   }
 
-  // Intersect the entire world box, including long pieces across a doorway.
-  // Keep unclassified and outdoor parts in the normal layer.
+  // Keep unclassified and outdoor parts in the normal layer. A mesh that a copy replaces
+  // does not draw, so it needs no index.
   function index(list,mesh) {
-    if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh) return;
-    const g=mesh.geometry;
-    if (!g.boundingBox) g.computeBoundingBox();
-    box.copy(g.boundingBox).applyMatrix4(mesh.matrixWorld);
-    const a=box.min,b=box.max,indices=[];
-    if (a.x/FOOT<extents[0]-.5 || b.x/FOOT>extents[1]+.5 ||
-        -b.z/FOOT<extents[2]-.5 || -a.z/FOOT>extents[3]+.5) return;
-    // A porch or a planter can lie inside the floor's bounding rectangle
-    // but outside the rooms. Keep any such exposed piece visible.
-    const level=house.levelAt((a.y+b.y)/2/FOOT);
-    for (const x of [a.x,b.x]) for (const y of [-a.z,-b.z]) {
-      if (!house.roomAt(level,x/FOOT,y/FOOT)) return;
-    }
-    for (const [i,[x0,x1,y0,y1,z0,z1]] of bounds.entries()) {
-      if (a.x/FOOT<=x1+.3 && b.x/FOOT>=x0-.3 && -b.z/FOOT<=y1+.3 && -a.z/FOOT>=y0-.3 &&
-          a.y/FOOT<z1-.01 && b.y/FOOT>z0+.01) indices.push(i);
-    }
-    add(list,mesh,indices);
+    if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh || !mesh.visible) return;
+    const indices=roomsOf(mesh);
+    if (indices) add(list,mesh,indices);
+  }
+
+  // Adds a joined mesh. The next picture gives it the correct layer.
+  function join(mesh,indices) {
+    if (!state.active || !indices) return;
+    add(groups,mesh,indices);
+    previous=undefined;
+  }
+  function leave(meshes) {
+    const kept=groups.filter(g=>!meshes.has(g.mesh));
+    groups.length=0;
+    for (const g of kept) groups.push(g);
+    previous=undefined;
   }
 
   function refresh() {

@@ -157,5 +157,8 @@ export function importScene(data, scene, standard, detailed = false, bind) {
   const walker = new Walker(house, colliders);
   for (const way of doorways) if (!way.o.note && !way.o.sill) walker.floors.push(threshold(way));
   const updateFurniture = furnitureFade(furniture);
-  return { house, doors, walker, structure, furniture, materials, updateFurniture };
+  // The objects that can have an equal one: all groups that stand in the scene by themselves.
+  const pieces = new Map(furniture.map(item => [item.group, item]));
+  const objects = components.groups.map(group => ({ group, source: sources.get(group.name), piece: pieces.get(group) }));
+  return { house, doors, walker, structure, furniture, materials, updateFurniture, objects };
 }

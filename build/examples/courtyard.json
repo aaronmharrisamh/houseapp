@@ -908,43 +908,54 @@
       "id": "maple-1",
       "kind": "tree",
       "at": [10, 34, -1.53],
-      "finish": "autumn2"
+      "species": "maple",
+      "size": [14, 13, 20],
+      "season": "autumn"
     },
     {
       "id": "maple-2",
       "kind": "tree",
       "at": [24, 38, -1.53],
-      "finish": "evergreen"
+      "species": "pine",
+      "size": [11, 11, 24]
     },
     {
       "id": "maple-3",
       "kind": "tree",
       "at": [38, 33, -1.53],
-      "finish": "autumn2"
+      "species": "maple",
+      "size": [14, 13, 20],
+      "season": "autumn"
     },
     {
       "id": "maple-4",
       "kind": "tree",
       "at": [-8, 17, -1.53],
-      "finish": "evergreen"
+      "species": "pine",
+      "size": [11, 11, 24]
     },
     {
       "id": "maple-5",
       "kind": "tree",
       "at": [54, 13, -1.53],
-      "finish": "autumn2"
+      "species": "maple",
+      "size": [14, 13, 20],
+      "season": "autumn"
     },
     {
       "id": "maple-6",
       "kind": "tree",
       "at": [6, -12, -1.53],
-      "finish": "evergreen"
+      "species": "pine",
+      "size": [11, 11, 24]
     },
     {
       "id": "maple-7",
       "kind": "tree",
       "at": [39, -9, -1.53],
-      "finish": "autumn2"
+      "species": "maple",
+      "size": [14, 13, 20],
+      "season": "autumn"
     },
     {
       "id": "hedge-0",

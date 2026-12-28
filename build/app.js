@@ -20,13 +20,14 @@ import {pack} from './share.js';
 import {resolveScript} from './script.js';
 import {phases} from './checkpoint.js';
 import {setupTransfers} from './transfers.js';
+import {setupTrees} from './tree-panel.js';
 import {setupChat,finished,finalNotes,copyFrom} from './chat.js';
 import {glbParts} from './glb.js';
 import {EYE} from '../v001/walk.js';
 
 const $=id=>document.getElementById(id), page=document.documentElement;
 const examples={colonial,studio,courtyard,parlor,stacked,cedar};
-let stage, source, data, report, activeRoom, revision=0, busy=false, dirty=false, furniture=true;
+let stage, trees, source, data, report, activeRoom, revision=0, busy=false, dirty=false, furniture=true;
 const requested=new URLSearchParams(location.search).get('quality');
 let preferred=['draft','preview','final'].includes(requested)?requested:'preview';
 let qualityTask=0, timer, pending;
@@ -197,14 +198,15 @@ function progress() {
   $('missing').textContent=missing.length?'Missing furniture ('+missing.length+'). '+missing[0].message+
     (missing.length>1?' See Checks for the full list.':''):'';
 }
-async function load(input,edit=false) {
+// restore puts back an earlier revision without a change.
+async function load(input,edit=false,restore=false) {
   if(busy) throw Error('Wait for the current revision.');
   const furnished=input?.settings?.furnished;
   input=editable(input);
   const incremental=input && (Object.hasOwn(input,'update') || Object.hasOwn(input,'furniture'));
   const next=structuredClone(resolveScript(input,source));
   edit=edit || incremental;
-  if(edit)next.revision=(data?.revision??0)+1;
+  if(edit&&!restore)next.revision=(data?.revision??0)+1;
   const checked=review(next);
   if(!checked.report.ok) {
     results(checked.report);
@@ -259,6 +261,7 @@ async function load(input,edit=false) {
     $('shareScript').disabled=!data||dirty;
     $('setsMenu').disabled=!data||dirty||!!source?.format;
     moved();
+    trees.sync();
   }
   return {revision,id:data.id,report};
 }
@@ -332,6 +335,7 @@ export async function init(initial) {
   });
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick=()=>tab(b.dataset.tab);
   setupTransfers({task,download,load,status,furnished:()=>furniture,snapshot:()=>{current();return source;}});
+  trees=setupTrees({task,load,status,stage,revision:()=>revision,busy:()=>busy||dirty,snapshot:()=>{current();return source;}});
   setupChat(download);
   $('aiReport').onclick=task(()=>{current();showReport(diagnosticReport(source,{data,report}).text);});
   $('copyReport').onclick=()=>copyFrom($('reportText'),$('reportNotice'));

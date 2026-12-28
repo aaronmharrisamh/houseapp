@@ -238,7 +238,36 @@
         20
       ],
       "kind": "outside",
-      "description": "Deciduous tree with a forked trunk. Finish sets the leaf color."
+      "description": "Tree from the tree engine. Always set species to maple, oak or pine. Size is [spread, depth, height] in feet. Larger trees get more branches and leaves. Optional: season, seed from 1 to 9999 for a different form, leaves from 0 to 2 for the density, trunk for the diameter in feet, and finish for one leaf color. A tree without species keeps the simple shape of earlier houses.",
+      "species": {
+        "maple": {
+          "size": [
+            20,
+            20,
+            28
+          ]
+        },
+        "oak": {
+          "size": [
+            30,
+            30,
+            32
+          ]
+        },
+        "pine": {
+          "size": [
+            15,
+            15,
+            34
+          ]
+        }
+      },
+      "seasons": [
+        "spring",
+        "summer",
+        "autumn",
+        "winter"
+      ]
     },
     "shrub": {
       "size": [

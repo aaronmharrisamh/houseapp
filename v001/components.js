@@ -1,5 +1,6 @@
 import { Matrix4, BufferGeometry, Float32BufferAttribute } from 'three';
 import { Kit } from './kit.js';
+import { treeMesh } from './tree-mesh.js';
 
 function material(M, key) {
   let value = M;
@@ -28,7 +29,10 @@ export function checkMaterials(data, M = { ...named(Object.keys(data.model.palet
     for (const r of level.rooms) for (const k of [r.floor, r.ceilingMaterial, r.wallMaterial]) if (k) used.add(k);
     for (const w of level.walls) if (w.skin) used.add(w.skin);
   }
-  for (const g of data.groups) for (const [,key] of g.parts) used.add(key);
+  for (const g of data.groups) {
+    for (const [,key] of g.parts) used.add(key);
+    if (g.tree?.finish) used.add(g.tree.finish);
+  }
   for (const key of used) material(M, key);
 }
 
@@ -54,6 +58,7 @@ export function buildComponents(data, M, doors, colliders, bind) {
       else add();
     }
     const group = kit.build(item.name, { cast: item.cast });
+    if (item.tree) group.add(treeMesh(item, item.tree.finish && material(M, item.tree.finish)));
     if (item.kind === 'decoration') doors.find(d => d.id === item.door).group.add(group);
     else groups.push(group);
     const movable = item.kind === 'furniture' || item.kind === 'decoration';

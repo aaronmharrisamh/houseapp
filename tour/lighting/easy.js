@@ -1,6 +1,6 @@
 // An SD finish is a rendering choice. Keep the package, picker, shadow
 // casters, editable walls and furniture actions on their original materials.
-import { Group, Mesh, MeshLambertNodeMaterial } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, MeshLambertNodeMaterial } from 'three';
 
 const fields = [
   'name', 'color', 'map', 'vertexColors', 'aoMap', 'aoMapIntensity',
@@ -85,7 +85,7 @@ export function simpleSurfaces(renderer, scene, camera, light, changed) {
       if (!o.isMesh || !eligible(m) || o.layers.mask===2) return;
       // Map samplers, alpha masks and custom node references can differ
       // even when two finishes expose the same list of fields.
-      const key=[m.id,o.receiveShadow,!!o.geometry.index,Object.keys(o.geometry.attributes).join()].join('|');
+      const key=[m.id,o.receiveShadow,!!o.geometry.index,!!o.isInstancedMesh,Object.keys(o.geometry.attributes).join()].join('|');
       if (!variants.has(key)) variants.set(key,o);
     });
     const models=[...variants.values()];
@@ -93,7 +93,8 @@ export function simpleSurfaces(renderer, scene, camera, light, changed) {
     for (let i=0;i<models.length;i+=size) {
       const sample=new Group();
       for (const mesh of models.slice(i,i+size)) {
-        const copy=new Mesh(mesh.geometry,material(mesh.material));
+        const copy=mesh.isInstancedMesh ? new InstancedMesh(mesh.geometry,material(mesh.material),1) : new Mesh(mesh.geometry,material(mesh.material));
+        if (mesh.isInstancedMesh) copy.setMatrixAt(0,new Matrix4());
         copy.receiveShadow=mesh.receiveShadow;
         copy.frustumCulled=false;
         sample.add(copy);

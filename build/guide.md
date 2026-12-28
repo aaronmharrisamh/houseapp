@@ -300,6 +300,20 @@ Supply a simple `parcel.boundary` as pairs of local feet. Omit the repeated end 
 
 Use the viewer to check the wireframe. Select 3D or Exploded. Drag to turn the map. The arrow keys also turn it. Select a level to hold it. Select Auto to follow your position.
 
+## Add trees
+
+Use one item for each tree. The tree engine grows the trunk, the branches and the leaves from a few settings:
+
+```json
+{"id":"front-maple","kind":"tree","species":"maple","at":[-14,-10],"size":[20,20,28],"season":"autumn","seed":2}
+```
+
+Set `species` to `maple`, `oak` or `pine`. Give `size` as [spread, depth, height] in feet. A larger tree gets more branches and more leaves. Usual sizes are [20,20,28] for a maple, [30,30,32] for an oak and [15,15,34] for a pine. Set `season` to `spring`, `summer`, `autumn` or `winter`. A maple and an oak have no leaves in winter. Match the season of the exterior photos.
+
+You can also set `leaves` from 0 to 2 for the leaf density, `trunk` for the diameter in feet and `finish` for one leaf color. Give each tree its own `seed` from 1 to 9999. The seed selects a form and turns the tree, so trees that share a shape do not look the same. With no `seed`, the ID gives one. With no `size`, the trees vary around the usual size. For a tree that is not in the list, use the species with the nearest form.
+
+A tree needs less than 100 bytes in a PuttyPNG. Never build a tree from parts or a mesh. A tree without `species` keeps the simple shape of earlier houses. The **Trees** tab in Studio changes each setting with a control.
+
 ## Keep the house small
 
 A clean PuttyPNG holds about 295 kB. A larger house needs the 16-bit card, which looks grainy and can lose its data in a copy and paste. Plan for the clean card from the start.
@@ -308,13 +322,13 @@ Use library models and the built-in kinds for curtains, bedding, cushions, plant
 
 Do not write mesh triangles by hand or turn cloth folds and leaves into a mesh. Keep an imported mesh below 4,000 triangles for one item. Define a repeated design once in `sets` and place it many times. The card stores an equal mesh once, so do not vary each copy.
 
-Round positions and sizes to 3 decimals. This is a third of a millimeter. Numbers from a script often have 17 digits, so round them before you write the JSON. For yards and streets, repeat a few trees of 10 to 20 parts. Use fewer parts for objects far from the house.
+Round positions and sizes to 3 decimals. This is a third of a millimeter. Numbers from a script often have 17 digits, so round them before you write the JSON. Use the tree engine for each tree. Use few parts for objects far from the house.
 
 Studio gives an STD-E13 warning for a dense mesh or for many long numbers. Correct it before the last checkpoint. After `B.make`, read `card.cards[0].native`. If it is `true`, the house did not fit in a clean card. Simplify the largest group and make the card again.
 
 ## Share a PuttyPNG blueprint
 
-Use **Save PuttyPNG** to save the tour and its matching editable draft together. Studio and the HousePNG tool draw the compiled house, floor plans and available lot data on the card. Keep the original file. The viewer and Studio open cards of version 0.7.4 or later. Use HousePNG.mjs to restore the JSON from an earlier card and make a new one. To share the current tour, use the viewer share button or the following code.
+Use **Save PuttyPNG** to save the tour and its matching editable draft together. Studio and the HousePNG tool draw the compiled house, floor plans and available lot data on the card. Keep the original file. The viewer and Studio open cards of version 0.7.4 or later. A card with engine trees needs version 0.7.5. Use HousePNG.mjs to restore the JSON from an earlier card and make a new one. To share the current tour, use the viewer share button or the following code.
 
 Use the current viewer or House Studio page. Wait for `window.HouseBlueprint`. Read its `help` text, `example` and `schema`. Use the three optional inspection passes when tools are available. Never include private reference images. Use the browser to create a checked card from the exported file.
 

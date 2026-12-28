@@ -148,10 +148,10 @@
     ]},
     {"id":"west-border","kind":"shrub","at":[8,-2.3],"size":[15,3,2.2]},
     {"id":"east-border","kind":"shrub","at":[34,-2.3],"size":[15,3,2.2]},
-    {"id":"maple","kind":"tree","at":[-8,-10],"size":[18,16,26],"finish":"autumn"},
-    {"id":"elm","kind":"tree","at":[50,-7],"size":[16,18,25]},
-    {"id":"pear","kind":"tree","at":[6,40],"size":[13,15,19]},
-    {"id":"oak-tree","kind":"tree","at":[41,42],"size":[18,20,26]},
+    {"id":"maple","kind":"tree","at":[-8,-10],"species":"maple","size":[18,16,26],"season":"autumn"},
+    {"id":"elm","kind":"tree","at":[50,-7],"species":"maple","size":[16,18,25]},
+    {"id":"pear","kind":"tree","at":[6,40],"species":"maple","size":[13,15,19]},
+    {"id":"oak-tree","kind":"tree","at":[41,42],"species":"oak","size":[18,20,26]},
 
     {"id":"banister","kind":"custom","at":[20.1,6.5],"turn":90,"parts":[
       ["profile","oyster",[[[0,0],[13.5,0],[13.5,9.5],[0,0.02]],[0.01,3.79]]],
