@@ -26,11 +26,17 @@ function savedLook() {
   try {
     const saved = JSON.parse(localStorage.getItem(LOOK_KEY));
     if (!saved || typeof saved !== 'object') return settings;
-    // The previous shared switch was on by default, even in saves that only
-    // changed stick size. Keep it for swipes and start mouse look uninverted.
+    // The old shared horizontal switch applied to swipes. Start mouse look uninverted.
     const { invertY, portrait, landscape } = saved;
     const profiles = saved.mobile || saved.desktop || saved.sticks ? saved :
       { mobile: saved, desktop: { invertY, portrait, landscape }, sticks: saved };
+    // Stick tightness shipped with the new swipe defaults. Earlier saves wrote
+    // the entire profile even for stick-only changes. Upgrade only the old preset.
+    const mobile = profiles.mobile;
+    if (profiles.sticks?.tightness === undefined && mobile?.invertX === true && mobile.invertY === false &&
+        mobile.portrait === 1.4 && mobile.landscape === 1.2) {
+      profiles.mobile = { ...mobile, invertY: DEFAULT_LOOK.mobile.invertY };
+    }
     for (const [group, profile] of Object.entries(settings)) {
       for (const key of Object.keys(profile)) {
         const value = profiles[group]?.[key];
