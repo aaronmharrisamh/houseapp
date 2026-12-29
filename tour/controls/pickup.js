@@ -1,9 +1,11 @@
+import { isObject } from '../shared/placement.js';
 import { FOOT } from '../shared/kit.js';
 import { editable, showOriginal } from '../navigation/installed.js';
-import { boxOf, furnitureStep } from '../navigation/move.js';
+import { boxOf, furnitureStep, objectHeight } from '../navigation/move.js';
 import { Intersections } from '../navigation/overlap.js';
 import { icon } from '../shared/icons.js';
 import { sound } from '../shared/sound.js';
+import { nextOf } from './menu.js';
 
 const LIFT = .16;
 const clamp = (v,min,max) => Math.max(min,Math.min(v,max));
@@ -21,9 +23,13 @@ export class Pickup {
     const dock = this.dock = document.createElement('div');
     dock.className = 'pickup-dock glass';
     const store = this.button('Send to Hotbar','toBar',() => this.store());
+    store.classList.add('store');
+    const trash = this.button('Delete furniture','trash',() => this.remove());
+    trash.classList.add('trash');
+    this.action = this.button('Use furniture','action',() => this.operate());
     dock.setAttribute('role','group');
-    dock.setAttribute('aria-label','Finish moving furniture');
-    dock.append(this.button('Cancel move','close',() => this.end(true)),store,
+    dock.setAttribute('aria-label','Furniture controls');
+    dock.append(this.button('Cancel move','close',() => this.end(true)),trash,store,this.action,
       this.button('Drop here','check',() => this.end()));
     this.box.append(dock);
     this.axes = document.createElement('div');
@@ -40,14 +46,11 @@ export class Pickup {
         if (e.button || this.press || !this.active) return;
         b.setPointerCapture(e.pointerId);
         const id = e.pointerId;
-        const timer = setTimeout(()=>{
+        const timer = mobile.showHold(e,()=>{
           this.clearPress();
           this.precision(rotate);
-        },350);
+        });
         this.press = {id,timer,x:e.clientX,y:e.clientY};
-        mobile.ring.style.left = e.clientX+'px';
-        mobile.ring.style.top = Math.max(30,e.clientY-48)+'px';
-        mobile.ring.hidden = false;
       };
       b.onpointermove = e => {
         const p = this.press;
@@ -105,15 +108,18 @@ export class Pickup {
 
   start(hit) {
     const {tour} = this, {mover,ui,items} = tour;
-    if (mover.hold || ui.measuring || items.hidden || (!hit?.item && !hit?.piece)) return false;
+    if (mover.hold || items.hidden || (!hit?.item && !hit?.piece)) return false;
     let item = hit.item;
     if (!item) {
       const spec = editable(tour,hit.piece);
       if (!spec) return false;
       item = items.add(spec,true);
       this.source = hit.piece;
+      const original = ui.furnitureParts(this.source);
+      ui.furnitureParts(item).forEach((part,i) => { if (original[i]?.active) part.toggle(); });
       tour.light.tracer.shape(item.shape.key,item.group);
       showOriginal(this.source,true,true);
+      items.linkParents();
     }
     this.clearGain?.();
     ui.clearAction();
@@ -128,13 +134,19 @@ export class Pickup {
     this.mask.attach(tour.scene, hold.family);
     this.halfStep = this.halfTurn = false;
     this.syncSteps();
+    this.parts = ui.furnitureParts(item);
+    const title = item.kind.moves ? nextOf(item)[0] :
+      this.parts.length === 1 ? 'Toggle '+this.parts[0].label : 'Furniture actions';
+    this.action.hidden = !item.kind.moves && !this.parts.length;
+    this.action.title = title;
+    this.action.setAttribute('aria-label',title);
     this.box.hidden = false;
-    this.dismissTips = ui.toasts.tips('move',[
+    this.dismissTips = innerHeight > 460 ? ui.toasts.tips('move',[
       ['stepArrow','Move one width or length. Hold an arrow for half steps.'],
       ['turnPiece','Tap to turn 45°. Hold for 22.5° turns.'],
       ['check','Tap outside or hold again to drop.'],
       ['toBar','Send to Hotbar saves the piece in a slot.']
-    ]);
+    ]) : null;
     this.lift();
     this.step();
     sound('tap');
@@ -155,7 +167,7 @@ export class Pickup {
   move(x,y) {
     if (!this.active) return;
     this.finishMotion();
-    const step = furnitureStep(this.active,this.tour.walker,x,y,x||y ? this.halfStep : this.halfTurn);
+    const step = furnitureStep(this.active,this.tour.walker,x,y,x||y ? this.halfStep : this.halfTurn,this.tour.picker);
     if (!step) {
       this.notice?.();
       this.notice = this.tour.ui.toasts.show('No clearance',{key:'precision',sign:'stepArrow',duration:900});
@@ -204,10 +216,53 @@ export class Pickup {
     const cx = clamp((1+p.x)*w/2,this.dockLeft ? 190 : 112,w-(this.dockLeft ? 112 : 190));
     const cy = clamp((1-p.y)*h/2,Math.min(276,h*.57),h-128);
     this.dock.style.left = (cx+(this.dockLeft ? -142 : 142))+'px';
-    this.dock.style.top = cy+'px';
+    // At phone landscape heights the header and five buttons share 320 px.
+    this.dock.style.top = (h <= 460 ? h/2+25 : clamp(cy,212,h-152))+'px';
     // Keep the circles on the furniture axes as the item or the camera turns.
     this.axes.style.transform = 'translate('+Math.round(cx)+'px,'+Math.round(cy)+'px)';
     this.axes.style.setProperty('--heading', (item.turn+controls.yaw)+'deg');
+  }
+
+  operate() {
+    if (!this.active || this.action.hidden) return;
+    const {ui} = this.tour;
+    const {item} = this.active;
+    if (item.kind.moves) {
+      this.end();
+      return ui.operate(item);
+    }
+    const toggle = index => {
+      if (this.active?.item !== item) return;
+      const {from} = this.active;
+      // A drawer tap alone need not turn an installed original into a moved copy.
+      const unchanged = !this.motion && item.turn === from.turn && item.at.every((v,i) => v === from.at[i]);
+      const target = unchanged && this.source ? this.source : item;
+      this.end(target !== item);
+      ui.operatePart(ui.furnitureParts(target)[index]);
+    };
+    if (this.parts.length === 1) return toggle(0);
+    ui.mobile.openPanel('Furniture actions',this.parts.map((part,i) =>
+      ({name:part.label, sign:'action', act:() => toggle(i)})));
+  }
+
+  remove() {
+    if (!this.active) return;
+    const {actions,history,ui} = this.tour;
+    const item = this.end(false,true);
+    actions.remove(item);
+    // Save the final deletion alone, including removal of an installed original.
+    history.record();
+    const deleted = history.list[history.at];
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'pill';
+    undo.textContent = 'Undo';
+    undo.onclick = () => {
+      this.receipt?.();
+      if (history.list[history.at] === deleted && history.state() === deleted) this.tour.undo(-1);
+      else ui.message('Undo the newer changes first.');
+    };
+    this.receipt = ui.toasts.show(item.kind.name+' deleted',{key:'item',sign:'trash',action:undo});
   }
 
   store() {
@@ -226,6 +281,7 @@ export class Pickup {
     const index = changed.find(i=>row[i].kind===kind.id);
     const source = (this.axes.hidden ? this.dock : this.keys.at(-1)).getBoundingClientRect();
     this.end(false,true);
+    sound('put');
     for (const item of family) items.remove(item,true);
     pack.slots.splice(0,pack.hot,...row);
     pack.draw();
@@ -285,8 +341,15 @@ export class Pickup {
       const {item,from} = this.active;
       const {x,y} = boxOf(item,item.at,item.turn);
       const bottom = item.shape.box.z[0];
-      const floor = this.tour.walker.ground(x,y,this.tour.house.levelAt(from.at[2]+bottom).z+.05);
-      if (floor!==null) items.move(item,[item.at[0],item.at[1],floor-bottom]);
+      const floor = ['floor','table'].includes(item.kind.on) ? this.tour.walker.ground(x,y,this.tour.house.levelAt(from.at[2]+bottom).z+.05) : null;
+      if (floor!==null) {
+        const z=isObject(item.kind) ? objectHeight(this.active,this.tour.picker,x,y,floor) : floor;
+        if(z===null) {
+          ui.message('Choose a flat top or a clear floor.',true);
+          return;
+        }
+        items.move(item,[item.at[0],item.at[1],z-bottom]);
+      }
     }
     this.motion = null;
     this.halfStep = this.halfTurn = false;
@@ -296,12 +359,13 @@ export class Pickup {
     this.mask.clear();
     this.box.hidden = true;
     this.active = null;
+    this.parts = null;
     if (cancel && this.source) {
       items.remove(change.item,true);
       showOriginal(this.source,!items.hidden,false);
     }
     this.source = null;
-    if (!cancel) sound('put');
+    if (!cancel && !storing) sound('put');
     if (!cancel && !storing) ui.dropped(change);
     return change.item;
   }

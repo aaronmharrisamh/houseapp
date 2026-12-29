@@ -6,6 +6,7 @@ import {digest} from './hash.js';
 import {expand} from './stock.js';
 import {readBlueprint} from './codec.js';
 import {CardVersionError} from './archive.js';
+import {pictureKind} from './webp.js';
 
 const memory=new Map();
 async function stored(hash,pack){
@@ -29,7 +30,10 @@ async function stored(hash,pack){
   }catch{return undefined;}
 }
 
-export const isBlueprint=file=>file?.type==='image/png'||/\.(png|json|txt)$/i.test(file?.name);
+// A drop must be claimed before its bytes arrive, so take every picture and script by
+// name or type. receive() then reads the first bytes. A chat app can change the name.
+export const isBlueprint=file=>/^image\//.test(file?.type)||/\.(png|webp|jpe?g|json|txt)$/i.test(file?.name);
+export const holdsBlueprint=async file=>isBlueprint(file)||!!file&&!!await pictureKind(file);
 export async function attachStored(house){
   const f=house.furnishings;
   if(!f)return house;
@@ -50,19 +54,20 @@ export async function receive(files,{current,open,show,report,decode}){
   let house,pack;
   for(const file of files){
     let input;
+    const picture=await pictureKind(file);
     if(/\.pack\.json$/i.test(file.name)){
       if(file.size>8388608)throw Error('Use a pack file up to 8 MiB.');
       input={pack:JSON.parse(await file.text())};await resolvePack(input.pack);
-    }else if(decode && !/\.(?:gz|gzip)$/i.test(file.name)){
+    }else if(decode && (picture || !/\.(?:gz|gzip)$/i.test(file.name))){
       // Keep the original worker for native viewer cards and older compression modes.
-      if(file.type==='image/png'||/\.png$/i.test(file.name)){
+      if(picture){
         try{input=await readBlueprint(file);}
         catch(error){
           if(error instanceof CardVersionError)throw error;
           input=await decode(file,current);
         }
       }else input=await decode(file,current);
-    }else if(isBlueprint(file))input=await readBlueprint(file);
+    }else if(picture||isBlueprint(file))input=await readBlueprint(file);
     else input={house:await readPackage(file,{resolveStock:expand})};
     if(input.house){
       if(house)throw Error('Open one house at a time.');

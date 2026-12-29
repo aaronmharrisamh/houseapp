@@ -1,3 +1,4 @@
+import { installDetails } from './details.js';
 import { currentHouse } from '../../blueprint/current.js';
 import { installShare } from '../../blueprint/panel.js';
 import { libraryView } from './library-view.js';
@@ -27,6 +28,7 @@ export async function preflight(data) {
 
 export function installLibrary(tour, entry) {
   const { key, data } = entry;
+  installDetails(tour,entry);
   const storageKey = 'house.furniture.' + key;
   const rememberFurniture = show => {
     tour.blueprintChanged?.();
@@ -45,6 +47,9 @@ export function installLibrary(tour, entry) {
       await view.refresh();
     } else {
       data.revision = copy.revision;
+      if(data.studio?.source)data.studio.source.revision=data.revision;
+      if(data.blueprint?.title)tour.rememberDetails();
+      tour.feedback.house=null;
       tour.blueprintChanged?.();
       rememberFurniture(tour.furnished());
     }

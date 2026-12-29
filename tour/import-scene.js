@@ -118,6 +118,7 @@ export function importScene(data, scene, standard, detailed = false, bind) {
   const structure = groups.concat(components.groups.filter(g => !movable.has(g)));
   for (const item of furniture) {
     item.source = sources.get(item.name);
+    if (item.source.packItem) item.placement=data.furnishings?.placements.find(p=>'pack-'+p.id===item.name);
     const leaf = doors.list.find(d => d.leaves[0].group === item.group.parent)?.leaves[0];
     if (leaf) item.group.position.z -= leaf.middle * FOOT;
     // V001 may group several seats or cabinets as one furnishing. Ambush
@@ -125,6 +126,7 @@ export function importScene(data, scene, standard, detailed = false, bind) {
     const design = designs.get(item.name);
     if (design) addDesign(item, design, house);
     else item.kind = { id: item.name, group: /cabinet|shelf|storage/i.test(item.name) ? 'Storage' : 'Seating' };
+    if (item.placement) item.kind={...item.kind,name:item.source.label, on:item.placement.mount, group:item.placement.category};
     for (const block of item.blocks) block.item = item;
   }
   scene.add(...groups, ...components.groups);

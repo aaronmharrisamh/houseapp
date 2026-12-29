@@ -2,7 +2,7 @@
 export function transferFile(transfer){
   if(!transfer)return;
   const files=Array.from(transfer.files??[]);
-  const chosen=files.find(f=>/\.(?:png|gz|gzip|json)$/i.test(f.name))??files[0];
+  const chosen=files.find(f=>/\.(?:png|webp|gz|gzip|json)$/i.test(f.name))??files[0];
   return chosen??Array.from(transfer.items??[]).find(i=>i.kind==='file')?.getAsFile();
 }
 export const pasteShortcut=/Mac|iPhone|iPad|iPod/.test(globalThis.navigator?.platform)?'⌘V':'Ctrl+V';

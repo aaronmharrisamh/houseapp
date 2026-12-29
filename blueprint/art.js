@@ -1,3 +1,4 @@
+import {decodeText} from './lettering.js';
 import {pixelLimit,nativeLimit} from './pixels.js';
 import {analyzeHouse} from '../v001/geometry.js';
 import {floorRows,lotDiagram,feetText,acresText} from './sheet.js';
@@ -168,8 +169,10 @@ export function drawBlueprint(canvas,{house,pack,records=[],meta={},packet,bits,
   if(house&&meta.hiddenAddress&&[meta.address,house.name,house.model.name].some(v=>clean(v)&&title.includes(clean(v))))title='House blueprint';
   let subtitle=!meta.hiddenAddress&&house?clean(meta.address):'';
   if(!subtitle||subtitle===title)subtitle=house?(title==='House blueprint'?'PERSPECTIVE AND PLANS':'HOUSE BLUEPRINT'):'FURNITURE PACK';
-  label(c,'Send this PNG to a friend!',256,30,404,30,t.accent,750);
-  label(c,'Drop it in the viewer to open it.',256,54,410,18,white,550);
+  label(c,'Send this PNG to a friend!',256,26,404,26,t.accent,750);
+  c.fillStyle='#254fcb';
+  c.beginPath();c.roundRect(50,40,412,25,8);c.fill();
+  label(c,decodeText,256,53,400,20,white,700);
   const mark=house?clean(meta.label):'';
   let top=119;
   if(!mark){

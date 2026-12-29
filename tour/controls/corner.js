@@ -39,12 +39,14 @@ export class Corner {
     const count = document.createElement('strong');
     const label = document.createTextNode('Doors Checked ');
     this.progress.append(icon('door'), label, count);
-    // The speaker and the search shortcut share the master audio setting.
-    this.audio = button(() => this.toggleSound());
-    this.audio.id = 'sound-toggle';
-    const quick = this.audio.cloneNode();
+    this.feedback = button(() => tour.feedback.open());
+    this.feedback.id = 'ai-feedback';
+    name(this.feedback, 'feedback', 'AI Feedback');
+    this.feedback.setAttribute('aria-keyshortcuts', 'N');
+    const quick = document.createElement('button');
+    quick.type = 'button';
     quick.id = 'search-sound';
-    quick.onclick = this.audio.onclick;
+    quick.onclick = () => this.toggleSound();
     const restart = document.createElement('button');
     restart.type = 'button';
     restart.className = 'new-search';
@@ -61,10 +63,8 @@ export class Corner {
       tour.ui.toasts.show(soundOn() ? 'Sound on' : 'Sound off', { key:'sound', sign:soundOn() ? 'speaker' : 'muted' });
     };
     const syncAudio = () => {
-      for (const button of [this.audio, quick]) {
-        name(button, soundOn() ? 'speaker' : 'muted', soundOn() ? 'Mute sound' : 'Unmute sound');
-        button.setAttribute('aria-pressed', !soundOn());
-      }
+      name(quick, soundOn() ? 'speaker' : 'muted', soundOn() ? 'Mute sound' : 'Unmute sound');
+      quick.setAttribute('aria-pressed', !soundOn());
     };
     syncAudio();
     this.goal = document.createElement('div');

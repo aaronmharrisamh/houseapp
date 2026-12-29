@@ -106,7 +106,7 @@ export class Scare {
       return;
     }
     if (this.on && this.exploration.unavailable) {
-      ui.toasts.show('No safe doorway. Continue the tour or start a new door search in Gameplay.',
+      ui.toasts.show('No safe doorway. Continue the tour or start a new door search in the Tour menu.',
         { key:'scares', sign:'ghost-off', duration:8000 });
       return;
     }

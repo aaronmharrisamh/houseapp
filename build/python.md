@@ -57,7 +57,7 @@ node HousePNG.mjs home.png restored.json
 node HousePNG.mjs home.png restored.house.gz
 ```
 
-Python cannot compile a draft or validate the tour. Wrapping raw JSON or renaming an ordinary gzip file bypasses the version stamp, model checks and furniture handling. Use the original PNG for restoration. The Node tool keeps the compiled house when there is no matching editable source. For cards before version 0.7.4, recover JSON with Node, correct any errors and rebuild. If you cannot run these tools, return [plain JSON for Script](./start.md).
+Python cannot compile a draft or validate the tour. Wrapping raw JSON or renaming an ordinary gzip file bypasses the version stamp, model checks and furniture handling. Use the original PNG for restoration. The Node tool keeps the compiled house when there is no matching editable source. For cards before version 0.8.0, recover JSON with Node, correct any errors and rebuild. If you cannot run these tools, return [plain JSON for Script](./start.md).
 
 ## Implement a compatible reader or writer
 

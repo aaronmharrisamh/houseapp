@@ -69,6 +69,19 @@ export class Intersections {
     this.group.visible = n > 0;
   }
 
+  preview(item,rectangles) {
+    const {root}=this.parts[0];
+    root.position.copy(item.group.position);
+    root.rotation.copy(item.group.rotation);
+    this.volumes.forEach(({plane,size},i)=>{
+      const r=rectangles[i];
+      if(!r)return size.set(-1,-1,0,0);
+      plane.set(r.x,r.y,...r.u);
+      size.set(r.w,r.d,r.low,r.high);
+    });
+    this.group.visible=!!rectangles.length;
+  }
+
   clear() {
     this.group.removeFromParent();
     this.group.clear();

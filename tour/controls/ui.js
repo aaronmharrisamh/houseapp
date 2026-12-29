@@ -2,6 +2,7 @@
 // "photo" in this file is a photo of the listing. The photos that a person takes are in album.js.
 import { Box3, Vector3 } from 'three';
 import { editable, showOriginal } from '../navigation/installed.js';
+import { FurnitureEffects } from './effects.js';
 import { Album } from './album.js';
 import { Corner, setFull } from './corner.js';
 import { Guide, Lens } from './guide.js';
@@ -62,6 +63,7 @@ export class Interface {
     this.pack = new Pack(tour, new Thumbs(tour.renderer, tour.scene, tour.light, tour.materials));
     this.pack.onChange = () => tour.commit();
     this.onChange = this.onPlaced = () => tour.commit();
+    tour.effects = new FurnitureEffects(tour);
     tour.actions = new Actions(tour);
     this.menu = new ContextMenu(tour);
     controls.onMenu = e => this.measure.remove(e) || this.menu.show(e);
@@ -95,7 +97,7 @@ export class Interface {
     // Measure
     this.measure = new Measurements(this);
     $('measure-end').onclick = () => this.setMeasure(false);
-    controls.onClick = async (e, grab) => {
+    controls.onClick = async (e, grab, pressedDoor) => {
       this.clearAction();
       const pickup = this.mobile?.pickup;
       if (pickup?.active) {
@@ -112,7 +114,7 @@ export class Interface {
         return this.pack.put();
       }
       const hit = controls.pick(e, { glass: !tour.toolbox.moving });
-      const door = tour.scare.doorBelow ?? hit?.door;
+      const door = pressedDoor ?? tour.scare.doorBelow ?? hit?.door;
       this.choose(grab?.item ?? null);
       if (door) return this.operate(door);
       if (this.offerAction(hit) || grab) return;
@@ -202,18 +204,27 @@ export class Interface {
     this.onChange?.();
     return true;
   }
+  furnitureParts(target) {
+    return this.tour.furnitureActions?.get(target.group) ?? [];
+  }
+
+  operatePart(part) {
+    part.toggle();
+    sound('open');
+  }
+
   // Anchor the icon in the scene. Only the button operates the furniture.
   offerAction(hit) {
     const target = hit?.item ?? hit?.piece;
     if (!target || this.touring || this.photo) return false;
-    const parts = this.tour.furnitureActions?.get(target.group);
+    const parts = this.furnitureParts(target);
     const bounds = new Box3();
     const part = parts?.find(p => bounds.setFromObject(p.mesh).distanceToPoint(hit.point) < .01);
-    if (!part && !target.kind.moves) return false;
+    if (!parts?.length && !target.kind.moves) return false;
     const anchor = bounds.setFromObject(part?.mesh ?? target.group).getCenter(new Vector3());
     if (this.tour.controls.mouseLocked) this.tour.controls.lock(false);
-    this.action = { target, part, anchor, contact:hit.point, tool:this.tour.toolbox.now };
-    this.actionButton.title = part ? 'Toggle '+part.label : nextOf(target)[0];
+    this.action = { target, parts, part, anchor, contact:hit.point, tool:this.tour.toolbox.now };
+    this.actionButton.title = parts?.length ? (parts.length>1 ? 'Furniture actions' : 'Toggle '+parts[0].label) : nextOf(target)[0];
     this.actionButton.setAttribute('aria-label', this.actionButton.title);
     this.positionAction();
     sound('tap');
@@ -249,12 +260,13 @@ export class Interface {
   useAction() {
     this.positionAction();
     if (!this.action) return;
-    const { target, part } = this.action;
+    const { target, parts } = this.action;
+    const rect=this.actionButton.getBoundingClientRect();
     this.clearAction();
-    if (part) {
-      part.toggle();
-      this.tour.light.shadows();
-      sound('open');
+    if (parts?.length) {
+      const commands=parts.map(part=>({name:part.label,on:part.active,sign:'action',act:()=>this.operatePart(part)}));
+      if(commands.length===1)commands[0].act();
+      else this.menu.showTool('Actions',commands,rect.left,rect.top);
       return;
     }
     // Convert an installed design on use. Keep its original group for undo.

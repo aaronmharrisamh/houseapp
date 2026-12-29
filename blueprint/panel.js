@@ -6,7 +6,7 @@ import {labelLength} from '../layout/shell.js';
 import {installPreview} from './preview.js';
 import {demoHome,visitURL} from './catalogue.js';
 import {furnitureControls} from './actions.js';
-import {listen,paste,receive,isBlueprint} from './receive.js';
+import {listen,paste,receive,holdsBlueprint} from './receive.js';
 
 const shareIcon = path => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 const sendIcon=shareIcon('M8 9H5v12h14V9h-3M12 15V2m-4 4 4-4 4 4');
@@ -174,7 +174,7 @@ export async function showShare(input,callbacks,controls=[],initial){
     message(e.message,true);
     if(!dialog.querySelector('[data-original]')){
       const original=document.createElement('input');
-      original.type='file';original.accept='.png,.house.gz,.pack.json';original.multiple=true;
+      original.type='file';original.accept='.png,.webp,.house.gz,.pack.json';original.multiple=true;
       original.dataset.original='';original.setAttribute('aria-label','Open original file');
       original.onchange=()=>receive([...original.files],callbacks).catch(err=>message(err.message,true));
       info.after(original);
@@ -201,17 +201,21 @@ export function installShare(tour,entry,open,decode){
     note.classList.toggle('bp-error',error);
     if(!stay)timer=setTimeout(()=>{note.hidden=true;},4000);
   };
-  const controls=furnitureControls(tour.packageFurniture);
-  tour.furnitureActions=new Map();
-  for(const control of controls){
-    const group=control.mesh.parent;
-    if(!tour.furnitureActions.has(group))tour.furnitureActions.set(group,[]);
-    tour.furnitureActions.get(group).push(control);
-  }
+  const redraw=()=>{tour.items.moves=(tour.items.moves??0)+1;tour.light.shadows();};
+  tour.furnitureActions=new WeakMap();
+  const register=piece=>{
+    const controls=furnitureControls([piece],redraw);
+    if(controls.length)tour.furnitureActions.set(piece.group,controls);
+    return controls;
+  };
+  tour.items.registerActions=register;
+  for(const piece of tour.packageFurniture)register(piece);
+  for(const item of tour.items.list)register(item);
   const callbacks={decode,key:entry.key,current:entry.data,open,report,show:pack=>showShare({pack},callbacks),
     label(house){
       const {blueprint,studio}=house;
       Object.assign(entry.data,{blueprint},studio&&{studio});
+      tour.rememberDetails?.();
       tour.blueprintChanged();
     }};
   share.onclick=async()=>{
@@ -220,6 +224,9 @@ export function installShare(tour,entry,open,decode){
       report('Checking your blueprint…',false,true);
       const {input,result}=await preview.prepare();
       report('');
+      const controls=[...tour.packageFurniture,...tour.items.list]
+        .filter(piece=>!piece.removed && !piece.preview)
+        .flatMap(piece=>tour.furnitureActions.get(piece.group)??[]);
       await showShare(input,callbacks,controls,result);
     }catch(e){report(e.message,true);}
     finally{share.disabled=false;}
@@ -235,5 +242,5 @@ export function installShare(tour,entry,open,decode){
   tour.pasteHouse = tour.pasteBlueprint;
   listen(window,callbacks,undefined,tour.canvas);
   if(entry.data?.furnishings&&!entry.data.furnishings.pack)report('Furniture pack missing. Drop its PNG here to replace the stand-ins.',false,true);
-  return file=>isBlueprint(file)?receive([file],callbacks):open(file);
+  return async file=>await holdsBlueprint(file)?receive([file],callbacks):open(file);
 }

@@ -1,4 +1,6 @@
 // Feedback is an independent V001 record. Only the digest identifies the house geometry.
+import {feedbackArt} from './art-feedback.js';
+import {PNG,Solid36} from './lab37.js';
 import {PuttyPNG} from './puttypng-core.mjs';
 import {archive,unarchive} from './archive.js';
 import {from64,decodeInk,prefix} from './ink.js';
@@ -58,10 +60,18 @@ export async function compressFeedback(batch){
   if(bytes.length>batchLimit)throw Error('Batch full. Export the saved views and start a new batch.');
   return bytes;
 }
-export async function encodeCard(batch){
+export async function encodeCard(batch,details){
   const data=await compressFeedback(batch);
   if(!batch.entries.length)throw Error('Save a view first.');
-  return PuttyPNG.make([{name:payload,data}],{type:'png',solid:true,side:512});
+  const original=await PuttyPNG.make([{name:payload,data}],{type:'png',solid:true,side:512});
+  const {pic,side}=await PNG.read(original);
+  const {body}=await Solid36.open(pic,side);
+  const pixels=await Solid36.pack(body,{side},feedbackArt(batch,details));
+  const png=await PNG.write(pixels,side);
+  const {files}=await PuttyPNG.read(png);
+  if(files.length!==1 || files[0].name!==payload || files[0].data.length!==data.length ||
+      !data.every((v,i)=>files[0].data[i]===v))throw Error('The feedback image did not pass verification.');
+  return png;
 }
 export async function readFeedback(source){
   if(typeof source==='string'){

@@ -7,6 +7,8 @@ const SOUNDS = {
   go: [{ tone: 520, to: 700, long: 0.09, loud: 0.026, rise: 0.012 }],
   open: [{ tone: 587, long: 0.15, loud: 0.02 }, { tone: 880, at: 0.045, long: 0.2, loud: 0.018 }],
   close: [{ tone: 880, long: 0.1, loud: 0.016 }, { tone: 587, at: 0.045, long: 0.16, loud: 0.018 }],
+  plop: [{ tone: 340, to: 92, long: .135, loud: .095 }, { tone: 165, to: 123, at: .063, long: .095, loud: .045 },
+    { noise: 820, to: 310, long: .036, loud: .026 }],
   put: [{ tone: 210, to: 88, long: 0.12, loud: 0.11 }, { noise: 1100, to: 400, long: 0.04, loud: 0.05 }],
   no: [{ tone: 208, long: 0.13, loud: 0.035, wave: 'triangle' }, { tone: 185, at: 0.11, long: 0.17, loud: 0.035, wave: 'triangle' }],
 };

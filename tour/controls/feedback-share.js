@@ -1,20 +1,23 @@
+import {metadata} from '../../blueprint/metadata.js';
 import {readFeedback,encodeCard,batchLimit} from '../../blueprint/feedback.js';
 import {feedbackPrompt,estimate} from '../../build/feedback.js';
 import {element,button} from './paint.js';
 import {readCopy,removeCopy} from './feedback-store.js';
 
-export function cardButton(batch,notice,label='Save Feedback Card'){
+export function cardButton(batch,notice,editor,label='Save PuttyPNG',onDownload){
   const save=button(label,'save',async()=>{
     save.disabled=true;
     try{
       notice.textContent='Preparing the Feedback Card…';
-      const png=await encodeCard(batch);
+      const title=editor?.data && metadata({house:editor.data},{showAddress:false}).title;
+      const png=await encodeCard(batch,{title,version:editor?.tour.version});
       const a=element('a');
       a.download='Feedback-V001-'+batch.entries.length+'-views-'+Date.now()+'.png';
       a.href=URL.createObjectURL(new Blob([png],{type:'image/png'}));
       a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-      notice.textContent='Keep the original PNG. Attach it with the card prompt.';
+      notice.textContent='Attach the original PNG with the card prompt.';
+      onDownload?.();
     }catch(e){notice.textContent=e.message;}
     finally{save.disabled=false;}
   },label);
@@ -28,6 +31,7 @@ export async function reviewCopy(editor,key,copy){
     const forget=async()=>{
       try{
         await removeCopy(key);
+        editor.copyHistories.delete(key[1]);
         editor.copies=editor.copies.filter(k=>k!==key);
         editor.badge();
         editor.sync();
@@ -42,15 +46,17 @@ export async function reviewCopy(editor,key,copy){
     const notice=element('small','',count+(count===1?' view':' views')+' in your copy.'+
       (index===null?'':' Edited view '+(index+1)+' in '+batch.entries[index].view.room+'.'));
     const options=[element('span','','Another tab changed the saved views. Your copy is separate and stays in the feedback menu.'),notice];
-    if(index!==null&&!editor.pending&&editor.journal.current===editor.original){
+    if(index!==null&&!editor.pending&&editor.journal.matches(editor.original)){
       options.push(editor.action('Add as new view','check',async()=>{
         if(await editor.store([...editor.batch.entries,batch.entries[index]],'recover')){
+          const history=editor.copyHistories.get(key[1]);
+          if(history)editor.histories.set(batch.entries[index],history);
           editor.load(editor.batch.entries.length-1);
           await forget();
         }
       }));
     }
-    options.push(cardButton(batch,notice,'Download my copy'),
+    options.push(cardButton(batch,notice,editor,'Download my copy'),
       editor.action('Remove copy','trash',()=>editor.confirm('Remove your separate copy?','Remove',forget)));
     editor.sheet('Saved views changed',...options);
   }catch{editor.message('Could not open the separate copy.');}
@@ -63,31 +69,49 @@ export function shareOptions(editor){
   extra.setAttribute('aria-label','Additional AI instructions');
   extra.value=editor.extra??'';
   extra.oninput=()=>editor.extra=extra.value;
-  const notice=element('small','',estimate(bytes.length,batchLimit));
+  const notice=element('small','fb-notice');
   notice.setAttribute('role','status');
   async function copy(inline){
     const prompt=feedbackPrompt(batch,inline?bytes:null,extra.value);
     try{
       await navigator.clipboard.writeText(prompt);
-      notice.textContent=inline?'Copied the prompt and saved views.':'Prompt copied. Attach the original Feedback Card.';
+      notice.textContent=inline?'Prompt and saved views copied.':'Card prompt copied. Attach the original PNG.';
     }catch{
       const box=element('textarea');
       box.readOnly=true;
       box.value=prompt;
+      box.setAttribute('aria-label','Feedback prompt');
       editor.sheet('Select and copy this prompt',box);
       box.select();
     }
   }
-  editor.sheet('Share saved feedback',notice,extra,button('Copy for AI','copy',()=>copy(true),'Copy for AI'),
-    cardButton(batch,notice),
-    button('Copy Prompt','share',()=>copy(false),'Copy Prompt for card'),
-    element('small','','Only saved views are included. Send the matching house separately.'));
+  const summary=element('summary','', 'Prompt options');
+  summary.setAttribute('aria-label','Prompt options');
+  const companion=button('Copy card prompt','copy',()=>copy(false),'Copy card prompt');
+  const options=element('details','fb-options',summary,extra,companion,
+    element('small','',estimate(bytes.length,batchLimit)),
+    element('small','','Send the matching house separately.'));
+  const inline=button('Copy prompt','copy',()=>copy(true));
+  const download=cardButton(batch,notice,editor,'Save PuttyPNG',()=>{
+    options.open=true;
+    companion.focus({preventScroll:true});
+    companion.scrollIntoView({block:'nearest'});
+  });
+  for(const [action,description] of [[inline,'Includes saved views'],[download,'Feedback card']]){
+    action.className='fb-export';
+    action.replaceChildren(action.firstChild,element('strong','',action.title),element('small','',description));
+    action.setAttribute('aria-description',description);
+  }
+  const actions=element('div','fb-delivery',inline,download);
+  actions.setAttribute('role','group');
+  actions.setAttribute('aria-label','Share saved feedback');
+  return element('div','fb-share',actions,notice,options);
 }
 
 export function importOption(editor){
   const input=element('input');
   input.type='file';
-  input.accept='.png';
+  input.accept='.png,.webp';
   input.onchange=async()=>{
     try{
       const file=input.files[0];
@@ -104,5 +128,5 @@ export function importOption(editor){
         }),editor.action('Cancel',null,()=>{}));
     }catch(e){editor.sheet('Cannot open card',element('span','',e.message+' Use the original PNG file.'));}
   };
-  return button('Import Feedback Card','folder',()=>input.click(),'Import Feedback Card');
+  return button('Import Feedback Card','folder',()=>input.click(),'Import card');
 }

@@ -4,9 +4,9 @@ import {makeNative,readNative} from '../blueprint/portable.js';
 import {hide,reveal,pixelLimit} from '../blueprint/pixels.js';
 import {readRGB,writeRGB} from '../blueprint/rgb.js';
 import {stamp,unstamp} from '../blueprint/archive.js';
-import {Envelope,PNG,Solid36} from './lab37.js';
+import {Envelope,PNG,Solid36} from '../blueprint/lab37.js';
 import {scriptSheet} from './script-sheet.js';
-import {lettering} from './lettering.js';
+import {lettering,decodeText,drawing} from '../blueprint/lettering.js';
 
 const maxSource=16*1024*1024;
 const utf8=new TextEncoder();
@@ -15,34 +15,8 @@ const utf8=new TextEncoder();
 function blueprint(script,side,used,capacity,compiled) {
   const palette=[[7,28,58],[16,55,91],[80,235,222],[246,252,255],[26,81,125],
     [161,210,255],[27,111,208],[10,42,77],[43,86,125],[164,255,187]];
-  const base=new Uint8Array(side*side);
-  const rect=(x,y,w,h,color)=>{
-    for(let j=Math.round(y);j<Math.round(y+h);j++)
-      base.fill(color,j*side+Math.round(x),j*side+Math.round(x+w));
-  };
-  // Blend edges into solid labels so the lettering survives a small preview.
-  // Allocate a fixed ramp per ink. Base indices must stay within one byte.
-  function brush(ink,paper=0){
-    const ramp=[paper];
-    for(let a=1;a<8;a++){
-      const rgb=palette[paper].map((n,c)=>Math.round(n+(palette[ink][c]-n)*a/8));
-      ramp.push(palette.push(rgb)-1);
-    }
-    return [...ramp,ink];
-  }
+  const {base,rect,brush,line}=drawing(side,palette);
   const arrow=brush(3,6),caption=brush(5);
-  function line(x,y,u,v,width,ink){
-    const dx=u-x,dy=v-y,length=dx*dx+dy*dy||1,r=width/2+.5;
-    for(let j=Math.floor(Math.min(y,v)-r);j<=Math.max(y,v)+r;j++){
-      for(let i=Math.floor(Math.min(x,u)-r);i<=Math.max(x,u)+r;i++){
-        const t=Math.min(1,Math.max(0,((i-x)*dx+(j-y)*dy)/length));
-        const opacity=Math.round(8*(r-Math.hypot(i-x-t*dx,j-y-t*dy)));
-        if(opacity<=0||i<0||j<0||i>=side||j>=side)continue;
-        const k=j*side+i;
-        if(opacity>ink.indexOf(base[k]))base[k]=ink[Math.min(opacity,8)];
-      }
-    }
-  }
   // Header and footer stay clear of the drafting grid.
   line(48,50,48,50,50,brush(6));
   line(48,55,48,35,3,arrow);
@@ -52,8 +26,10 @@ function blueprint(script,side,used,capacity,compiled) {
     line(x,48,(x+48)/2,48,3,arrow);
   }
   line(35,63,61,63,3,arrow);
-  lettering(line,'Send this PNG to a friend!',90,27,2.55,brush(3));
-  lettering(line,'Drop it in AI Studio.',90,60,1.9,brush(2));
+  lettering(line,'Send this PNG to a friend!',286,12,2.35,brush(3),false,392);
+  lettering(line,'Drop it in AI Studio.',286,40,1.65,brush(2),false,390);
+  rect(86,62,407,29,6);
+  lettering(line,decodeText,290,70,1.68,arrow,false,389);
   rect(0,100,512,321,7);
   for(let i=0;i<=side;i+=16){
     const color=i%64===0?4:1;
@@ -85,8 +61,12 @@ export async function portablePNG(name,data,script,compiled) {
   const {pic}=await PNG.read(png);
   const {body}=await Solid36.open(pic,side);
   const bits=[1,2,3,4,5].find(n=>body.length<=pixelLimit(side,n));
-  if(!bits)return new Blob([png],{type:'image/png'});
-  const {base,palette}=blueprint(script,side,body.length,pixelLimit(side,5),compiled);
+  const capacity=bits?pixelLimit(side,5):Solid36.layout({side}).capacity;
+  const {base,palette}=blueprint(script,side,body.length,capacity,compiled);
+  if(!bits){
+    const pixels=await Solid36.pack(body,{side},{base,palette});
+    return new Blob([await PNG.write(pixels,side)],{type:'image/png'});
+  }
   const rgba=new Uint8Array(side*side*4).fill(255);
   for(let i=0;i<base.length;i++)rgba.set(palette[base[i]],4*i);
   return writeRGB(await hide(rgba,body,side,bits),side);

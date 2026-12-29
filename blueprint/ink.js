@@ -44,8 +44,8 @@ export function encodeInk(rgba){
   }
   return to64(Uint8Array.from(bytes));
 }
-// With no target, check the stream without allocating an image for every view.
-export function decodeInk(entry,target){
+// Validation and small previews can read samples without a full RGBA image.
+export function decodeInk(entry,target,visit){
   const [w,h]=rasterSize(entry.view.viewport),bytes=from64(entry.drawing);
   let at=0,offset=0;
   const fail=()=>{throw Error('Invalid feedback drawing.');};
@@ -66,6 +66,7 @@ export function decodeInk(entry,target){
     for(let end=at+size;at<end;offset++){
       const v=bytes[at++]-1;
       if(v<0||v>=56)fail();
+      visit?.(offset,v&7,(v>>3)+1);
       if(target){
         target.set(palette[v&7],4*offset);
         target[4*offset+3]=Math.round(((v>>3)+1)*255/7);

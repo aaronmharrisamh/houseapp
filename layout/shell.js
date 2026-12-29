@@ -119,5 +119,12 @@ export function shell(draft) {
     if (typeof d.label!=='string' || !d.label.trim() || d.label.length>labelLength) throw Error('Use a label of 1 to '+labelLength+' characters.');
     pkg.blueprint={label:d.label.trim()};
   }
+  if(d.card!==undefined){
+    const {address='',author='',modified=''}=d.card??{};
+    if(![address,author,modified].every(value=>typeof value==='string') ||
+      address.length>160 || author.length>55 || modified && !/^\d{4}-\d\d-\d\d$/.test(modified))
+      throw Error('Check the card address, author and date.');
+    pkg.blueprint={...pkg.blueprint,title:pkg.name,address,author,modified};
+  }
   return validateHouse(pkg);
 }

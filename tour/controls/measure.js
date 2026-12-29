@@ -44,14 +44,15 @@ export class Measurements {
     this.bar = document.querySelector('[data-ui=measure-bar]');
     this.layer = document.querySelector('[data-ui=lines]');
     this.captions = node('g');
-    this.layer.append(this.captions);
+    this.center=node('circle',{'data-span':'room',r:5.5,hidden:''});
+    this.layer.append(this.center,this.captions);
     this.matrix = new Matrix4();
     this.records = [];
     this.modes = {};
     this.spans = [];
-    this.add('points','Points','ruler',true);
-    this.add('room','Room','roomSize');
-    this.add('area','Sq ft','floorGrid');
+    this.add('points','Points','ruler','Choose two points. Hold a line to remove it or a piece to edit it.');
+    this.add('room','Room','roomSize','Room shows wall distances and height.');
+    this.add('area','Sq ft','floorGrid','Sq ft lights the floor in one-foot squares.');
     this.floor = new FloorGrid(this.tour);
     this.tour.canvas.addEventListener('pointerdown',e => {
       if (e.pointerType !== 'mouse' || e.button !== 0 || !ui.measuring || !this.nearest(e)) return;
@@ -72,30 +73,25 @@ export class Measurements {
     });
   }
 
-  add(mode,label,sign,initial = false) {
+  add(mode,label,sign,hint) {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.measure = mode;
     b.append(icon(sign),label);
-    b.setAttribute('aria-pressed',this.modes[mode] = initial);
+    b.setAttribute('aria-pressed',this.modes[mode] = false);
     b.onclick = () => {
       b.setAttribute('aria-pressed',this.modes[mode] = !this.modes[mode]);
       sound('tap');
       this.sync();
+      if (this.modes[mode]) this.ui.toasts.show(hint,{key:'measure',sign});
     };
     this.bar.lastElementChild.before(b);
   }
 
   sync() {
     const {ui} = this;
-    const opening = this.bar.hidden && ui.measuring;
     this.bar.hidden = !ui.measuring;
-    if (opening) this.dismissTips = ui.toasts.tips('measure',[
-      ['ruler','Choose two points. Hold a line to remove it.'],
-      ['roomSize','Room shows wall distances and height.'],
-      ['floorGrid','Sq ft lights the floor in one-foot squares.']
-    ]);
-    if (!ui.measuring) this.dismissTips?.();
+    ui.toasts.active.get('measure')?.close();
     this.layer.toggleAttribute('hidden',!ui.measuring);
     this.tour.canvas.classList.toggle('measuring',ui.measuring && this.modes.points);
     if (!ui.measuring) this.changeRoom(null);
@@ -115,7 +111,7 @@ export class Measurements {
     const label = node('g'), text = node('text',{y:4}), frame = node('rect',{height:25,y:-12.5,rx:12.5});
     label.append(frame,text);
     g.append(line,start,end,leader);
-    this.captions.before(g);
+    this.center.before(g);
     label.dataset.span = kind;
     this.captions.append(label);
     return {a,b,g,line,start,end,label,text,frame,kind,leader};
@@ -131,7 +127,6 @@ export class Measurements {
     }
     if (!this.modes.points) return false;
     if (!hit) return true;
-    this.dismissTips?.();
     const p = hit.point.clone();
     if (!this.preview) {
       ui.points = [p];
@@ -221,6 +216,7 @@ export class Measurements {
     if (room === this.room && this.modes.area === this.floor.grid) return;
     this.room = room;
     this.size = room && dimensions(room,this.tour.house.wallThickness);
+    this.origin=this.size?.origin && toWorld(...this.size.origin);
     this.floor.update(room,this.size,this.modes,feet);
     for (const r of this.spans) { r.g.remove(); r.label.remove(); }
     this.spans = [];
@@ -243,8 +239,16 @@ export class Measurements {
     if (key === this.last) return;
     this.last = key;
     this.labels = [];
+    // Preserve the world endpoints. The same camera clipping handles
+    // dimensions crossing the eye and measurements made by hand.
+    const center=this.modes.room && this.origin && project(this.origin,this.origin,this.matrix,w,h);
+    this.center.toggleAttribute('hidden',!center);
+    if(center) {
+      this.center.setAttribute('cx',center[0]);
+      this.center.setAttribute('cy',center[1]);
+    }
+    for(const r of this.spans)this.render(r,w,h);
     for (const r of this.records) this.render(r,w,h);
-    for (const r of this.spans) this.render(r,w,h);
     if (this.preview) {
       const hover = !this.ui.mobile?.active && controls.pointer.inside;
       this.preview.b = (hover && controls.pick(controls.pointer,{glass:true})?.point) || this.preview.a;

@@ -1,4 +1,4 @@
-import { houseTransfer, isBlueprint, listen, paste, receive as acceptBlueprint } from '../blueprint/receive.js';
+import { houseTransfer, holdsBlueprint, listen, paste, receive as acceptBlueprint } from '../blueprint/receive.js';
 import { pasteShortcut } from '../blueprint/clipboard.js';
 import { showShare } from '../blueprint/panel.js';
 import { catalogue, fromText, demoHome, remember } from '../blueprint/catalogue.js';
@@ -68,7 +68,7 @@ function footer(home, on) {
   const area = home.querySelector('.home-share');
   const button = area.querySelector('button'), link = area.querySelector('input'), status = area.querySelector('[role=status]');
   const updated = home.querySelector('[data-updated]');
-  home.querySelector('.home-version').textContent = 'V' + globalThis.HOUSE_VERSION;
+  home.querySelector('.home-version').textContent = 'V' + globalThis.HOUSE_VERSION + ' Alpha';
   updated.textContent = new Date(updated.dateTime).toLocaleDateString('en-US', {
     month:'short', day:'numeric', year:'numeric', timeZone:'UTC'
   });
@@ -140,6 +140,8 @@ export async function welcome(home, open) {
     await choose({ key, data, furnished: data.settings?.furnished !== false });
   }
   const receive = input => check(() => openHouse(input));
+  const receiveFile = async file => await holdsBlueprint(file)
+    ? acceptBlueprint([file],callbacks).catch(e=>callbacks.report(e.message)) : receive(file);
   const callbacks = {
     decode:async(...args)=>(await import('../build/imports.js')).viewerInput(...args),
     open:receive,
@@ -160,8 +162,7 @@ export async function welcome(home, open) {
   on(file, 'change', () => {
     const chosen = file.files[0];
     file.value = '';
-    if (isBlueprint(chosen)) acceptBlueprint([chosen],callbacks).catch(e=>callbacks.report(e.message));
-    else if (chosen) receive(chosen);
+    if (chosen) receiveFile(chosen);
   });
   on(window, 'dragover', e => {
     e.preventDefault();
@@ -176,7 +177,7 @@ export async function welcome(home, open) {
     if (e.type === 'paste' && !data?.files.length && !source?.startsWith('HARRISXR-HOUSE:')) return;
     e.preventDefault();
     if (data?.files.length > 1) { message.textContent = 'Open one house at a time.'; return; }
-    receive(source);
+    typeof source === 'string' ? receive(source) : receiveFile(source);
   }
   on(window, 'drop', transfer);
   on(window, 'paste', transfer);

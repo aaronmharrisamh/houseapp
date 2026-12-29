@@ -5,7 +5,7 @@ import {makeShare} from './share.js';
 export function installPreview(tour,entry){
   let cached, timer;
   function prepare(){
-    const key=JSON.stringify([entry.data.revision,tour.items.version,tour.furnished(),tour.rooms.chosen,entry.data.blueprint?.label]);
+    const key=JSON.stringify([entry.data.revision,tour.items.version,tour.furnished(),tour.rooms.chosen,entry.data.name,entry.data.blueprint]);
     if(cached?.key===key)return cached.task;
     const job=cached={key};
     job.task=(async()=>{

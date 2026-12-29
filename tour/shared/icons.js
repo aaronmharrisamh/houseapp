@@ -5,7 +5,15 @@ const p = (d, more = '') => `<path d="${d}"${more}/>`, c = (x, y, r, more = '') 
 const FILL = ' class="fill"', SOFT = ' class="soft"';
 
 const SHAPES = {
-  feedback: p('M9 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5M7 9h8m-8 4h4M12 21l1-4 6-6 3 3-6 6Z'),
+  moveStick: p('M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4'),
+  lookStick: p('M2 12Q12-3 22 12Q12 27 2 12Z') + c(12,12,3.5),
+  foldStick: p('M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6'),
+  yawLeft: p('M20 16Q19 6 4 10m4-5-4 5 5 4'),
+  yawRight: p('M4 16Q5 6 20 10m-4-5 4 5-5 4'),
+  feedback: p('M6 3h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-7l-5 4v-4a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z') +
+    p('M6.8 14l2.6-7 2.6 7m-4.2-2.5H11M14.5 7H18m-1.75 0v7m-1.75 0H18'),
+  note: r(4,3,16,18,3)+p('M8 8h8M8 12h8M8 16h4'),
+  addView: p('M5 12h14M12 5v14'),
   pen: p('M4 20l1-5L17 3l4 4L9 19ZM14 6l4 4M5 15l4 4'),
   line: p('M4 20 20 4')+c(4,20,1.5,FILL)+c(20,4,1.5,FILL),
   ellipse: c(12,12,8.6), rectangle: r(3,5,18,14,1),

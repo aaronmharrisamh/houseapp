@@ -57,7 +57,7 @@ export class Picker {
     if (house) best = this.doors.cast(origin, direction, best?.t ?? far) ?? best;
     if (furniture && !this.items.hidden && this.tracer.furniture) {
       for (const piece of this.tracer.furniture) {
-        if (!piece.group.visible) continue;
+        if (skip?.has(piece) || !piece.group.visible) continue;
         const tree = this.tracer.shapes.get(piece.shape.key);
         if (!tree) continue;
         const hit = walk(tree, o, d, best?.t ?? far);

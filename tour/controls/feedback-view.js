@@ -14,10 +14,13 @@ export function fitFrame([width,height],w,h){
 }
 
 // Keep the walker's heading and zoom untouched while inspecting another entry.
-export function holdView(tour,frame){
+export function holdView(tour,frame,editing=false){
   const {camera,controls,canvas,doors,walker,ui}=tour, original=captureView(tour);
   const {zoom,zoomTo,locked}=controls;
   const prior=tour.hold, paused=ui.touring&&!ui.paused;
+  // Expand the render behind the edge controls. The original camera view
+  // maps exactly to the inner drawing rectangle. Replay stays full size.
+  const inset=editing ? .86 : 1, cameraZoom=camera.zoom;
   if(paused)ui.pause(true);
   if(controls.mouseLocked)controls.lock(false);
   controls.stopWalk();
@@ -36,14 +39,19 @@ export function holdView(tour,frame){
     camera.position.fromArray(position);
     camera.quaternion.fromArray(rotation);
     camera.fov=fov;
+    if(editing)camera.zoom=cameraZoom*inset;
     camera.aspect=viewport[0]/viewport[1];
     camera.updateProjectionMatrix();
     tour.draw();
   }
   function layout(){
-    const size=fitFrame(current.viewport,innerWidth,innerHeight);
+    const size=fitFrame(current.viewport,innerWidth*inset,innerHeight*inset);
     Object.assign(frame.style,size);
-    Object.assign(canvas.style,size);
+    Object.assign(canvas.style,fitFrame(current.viewport,innerWidth,innerHeight));
+    if(editing){
+      frame.parentElement.style.setProperty('--edit-width',size.width);
+      frame.parentElement.style.setProperty('--edit-height',size.height);
+    }
     tour.resize();
   }
   function apply(view){
@@ -63,6 +71,7 @@ export function holdView(tour,frame){
     close(){
       removeEventListener('resize',layout);
       delete tour.feedbackProjection;
+      if(editing)camera.zoom=cameraZoom;
       apply(original);
       Object.assign(canvas.style,{width:'',height:''});
       Object.assign(controls,{zoom,zoomTo,locked});

@@ -2,15 +2,17 @@ import { readPackage, readGzipJSON, validateHouse, writePackage, MAX_FILE, MAX_D
 import { compile } from './check.js';
 import { walkHouse } from '../layout/routes.js';
 import { readCard,editable,withSource } from './house-card.js';
+import { originalPNG } from '../blueprint/webp.js';
 
 const decoder = new TextDecoder('utf-8',{fatal:true});
 export async function openSource(file,tour=false,readBlueprint) {
   if (!(file instanceof Blob) || !file.size || file.size>MAX_DATA) throw Error('Select a draft or house up to 96 MiB.');
-  const sig=new Uint8Array(await file.slice(0,2).arrayBuffer());
-  if(sig[0]===137 && sig[1]===80) {
-    const value=await readCard(file,readBlueprint);
+  const png=await originalPNG(file);
+  if(png) {
+    const value=await readCard(png,readBlueprint);
     return tour?value:editable(value);
   }
+  const sig=new Uint8Array(await file.slice(0,2).arrayBuffer());
   if(sig[0]===31 && sig[1]===139) {
     const json=await readGzipJSON(file);
     return json?.format===FORMAT?validateHouse(json):json;

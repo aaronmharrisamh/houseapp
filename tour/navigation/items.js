@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Fn, attribute, bool, fract, screenCoordinate, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kinds, loadModels, modelsOf, shapeOf, styleOf } from '../shared/catalog.js';
+import { supports } from '../shared/placement.js';
 import { FOOT, toWorld } from '../shared/kit.js';
 
 const RAD = Math.PI / 180;
@@ -55,6 +56,7 @@ export class Items {
   }
 
   remove(item, quiet = false) {
+    if (item.gone || !this.list.includes(item)) return;
     this.hide(item);
     this.dirty.add(item.room);
     this.loose.remove(item.group);
@@ -71,13 +73,20 @@ export class Items {
   dress(item) {
     const shape = item.shape = shapeOf(this.materials, item.kind.id, item.style, item.more);
     item.group.clear();
-    for (const { geometry, material } of shape.meshes) {
-      const mesh = new THREE.Mesh(geometry, material);
+    item.interactive=false;
+    for (const { geometry, material, action } of shape.meshes) {
+      const mesh = new THREE.Mesh(geometry, action ? material.clone() : material);
+      if(action) {
+        item.interactive=true;
+        mesh.material.userData.furnitureAction=action;
+        mesh.material.emissive.setHex(0);
+      }
       mesh.castShadow = !material.transparent && !material.userData.noShadow;
       mesh.receiveShadow = true;
       mesh.name = material.name;
       item.group.add(mesh);
     }
+    if(item.interactive)this.registerActions?.(item);
   }
 
   restyle(item, style, more = item.more) {
@@ -99,6 +108,8 @@ export class Items {
     // A piece on a wall belongs to the room in front of it.
     const [x, y] = outOf(item, 0, item.kind.on === 'wall' ? -0.35 : 0), zone = this.house.zoneAt(x, y, item.at[2] + (item.kind.on === 'ceiling' ? -0.4 : 0.3)), room = zone ? this.house.zones[zone - 1].id : 'out';
     if (room !== item.room) { if (item.room) this.dirty.add(item.room); item.room = room; this.dirty.add(room); }
+    // free() marks the current room dirty. Resolve it before the first action mesh is drawn.
+    if (item.interactive) this.free(item);
   }
   block(item) {
     item.blocks = item.shape.blocks.map(b => ({ a: outOf(item, ...b.a), b: outOf(item, ...b.b), r: b.r, z0: item.at[2] + b.z0, z1: item.at[2] + b.z1, item }));
@@ -127,7 +138,7 @@ export class Items {
     item.parent = null;
     let best = null, gap = Infinity;
     for (const other of this.list) {
-      if (other === item || other.at[2] > item.at[2] + 0.05 || this.under(other, item)) continue;
+      if (other === item || !supports(other.kind,item.kind) || other.at[2] > item.at[2] + 0.05 || this.under(other, item)) continue;
       const { box } = other.shape, [x, y] = into(other, item.at[0], item.at[1]), top = other.at[2] + box.z[1];
       if (x < box.x[0] || x > box.x[1] || y < box.y[0] || y > box.y[1] || item.at[2] > top + 0.12 || other.kind.free) continue;
       if (item.at[2] - other.at[2] < 0.2 && other.kind.on !== 'wall') continue;
@@ -148,7 +159,7 @@ export class Items {
       this.hide(one);
       one.loose = true;
       this.dirty.add(one.room);
-      if (!this.hidden) this.loose.add(one.group);
+      this.loose.add(one.group);
     }
   }
   // Removes the points of an item from the joined shapes, without making them again.
@@ -166,7 +177,7 @@ export class Items {
   settle(all = false) {
     const changed = this.dirty.size > 0;
     for (const name of [...this.dirty]) {
-      const items = this.list.filter(i => i.room === name && !i.held);
+      const items = this.list.filter(i => i.room === name && !i.held && !i.landing && !i.interactive);
       this.dirty.delete(name);
       const room = this.rooms.get(name), byMaterial = new Map(), m = new THREE.Matrix4();
       for (const item of items) {
@@ -174,11 +185,15 @@ export class Items {
         item.fade = 1;
         item.loose = false;
         this.loose.remove(item.group);
-        for (const mesh of item.group.children) { if (!byMaterial.has(mesh.material)) byMaterial.set(mesh.material, []); byMaterial.get(mesh.material).push([item, mesh.geometry]); }
+        for (const mesh of item.group.children) { if (!byMaterial.has(mesh.material)) byMaterial.set(mesh.material, []); byMaterial.get(mesh.material).push([item, mesh]); }
       }
       for (const [material, mesh] of room.places) if (!byMaterial.has(material)) { room.group.remove(mesh); mesh.geometry.dispose(); room.places.delete(material); }
       for (const [material, parts] of byMaterial) {
-        const geometry = mergeGeometries(parts.map(([item, g]) => { const c = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'uv1']) c.setAttribute(n, g.attributes[n].clone()); return c.applyMatrix4(m.copy(item.group.matrixWorld)); }));
+        const geometry = mergeGeometries(parts.map(([, part]) => {
+          const c = new THREE.BufferGeometry();
+          for (const n of ['position', 'normal', 'uv', 'uv1']) c.setAttribute(n, part.geometry.attributes[n].clone());
+          return c.applyMatrix4(m.copy(part.matrixWorld));
+        }));
         geometry.setAttribute('sight', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(1), 1));
         material.maskNode = sightMask;
         material.maskShadowNode = shadowMask;
@@ -192,7 +207,7 @@ export class Items {
           room.group.add(mesh);
         } else { mesh.geometry.dispose(); mesh.geometry = geometry; }
         let from = 0;
-        for (const [item, g] of parts) { const count = g.attributes.position.count; item.ranges.push([mesh, from, count]); from += count; }
+        for (const [item, part] of parts) { const count = part.geometry.attributes.position.count; item.ranges.push([mesh, from, count]); from += count; }
       }
       if (!all) { this.onSettled?.(); return true; }
     }

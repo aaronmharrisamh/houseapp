@@ -6,6 +6,7 @@ import {expand} from './stock.js';
 import {resolvePack} from './pack.js';
 import {openShapes} from './shapes.js';
 import {materialize} from './furniture.js';
+import {originalPNG} from './webp.js';
 
 import {unarchive,unstamp} from './archive.js';
 export {archive,unarchive} from './archive.js';
@@ -28,6 +29,7 @@ function header(bytes){
 
 export async function readBlueprint(blob){
   if(!blob?.size||blob.size>4194304)throw Error('Select a blueprint PNG up to 4 MiB.');
+  blob=await originalPNG(blob)??blob;
   const png=new Uint8Array(await blob.arrayBuffer());
   const {side,native}=header(png);
   if(native)return unpack(await lab({op:'open',side,png}));

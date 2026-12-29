@@ -3,7 +3,7 @@ import {floorRows,lotDiagram,acresText,feetText} from '../blueprint/sheet.js';
 import {analyzeHouse} from '../v001/geometry.js';
 import {shell,feet} from '../layout/shell.js';
 import {outdoor} from '../layout/outdoor.js';
-import {lettering,capitals} from './lettering.js';
+import {lettering,capitals} from '../blueprint/lettering.js';
 
 // A small indexed path target for Solid36. The portable encoder works
 // without a canvas, installed fonts, a browser or a graphics driver.

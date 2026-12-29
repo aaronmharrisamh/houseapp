@@ -1,4 +1,5 @@
 // The key addresses a library entry. Two imports of the same house ID can be edited independently.
+import {withDetails} from './metadata.js';
 import { MAX_FILE, readPackage, writePackage } from '../v001/package.js';
 
 export const demoHome = { key: 'demo', name: 'Demo Home', detail: 'Two-story Colonial' };
@@ -53,6 +54,7 @@ export function snapshot(data, furnished, name) {
   if (name !== undefined) {
     if (!name.trim() || name.trim().length > 120) throw new Error('Enter a name of 1 to 120 characters.');
     Object.assign(copy, { id: crypto.randomUUID(), name: name.trim(), revision: 1 });
+    if(copy.blueprint?.title)copy.blueprint={...copy.blueprint,title:copy.name};
   }
   if(copy.studio?.version===1 && copy.studio.source){
     const source={...copy.studio.source,id:copy.id,name:copy.name,revision:copy.revision};
@@ -107,12 +109,28 @@ export async function remember(file, data) {
   try { localStorage.setItem('houseapp.hasImports', '1'); } catch { /* Browser preferences may be disabled. */ }
   return key;
 }
+// Keep the original import intact. Use a local overlay for the edited card.
+export function keepDetails(key,data){
+  if(key.startsWith('temporary-'))return false;
+  try{
+    const {address,author,label,modified}=data.blueprint??{};
+    const fields={title:data.name,revision:data.revision,address,author,label,modified};
+    localStorage.setItem('house.details.'+key,JSON.stringify(fields));
+    return true;
+  }catch{return false;}
+}
+function details(key,data){
+  try{
+    const saved=JSON.parse(localStorage.getItem('house.details.'+key));
+    return saved ? withDetails(data,saved) : data;
+  }catch{return data;}
+}
 export async function openEntry(key) {
-  if (key === demoHome.key) return openDemo();
+  if (key === demoHome.key) return details(key,await openDemo());
   if (!/^[0-9a-f-]{36}$/.test(key)) throw new Error('This house is unavailable.');
   const file = await transaction(['files'], 'readonly', store => store.get(key));
   if (!file) throw new Error('This house is no longer in this browser.');
-  return readPackage(file);
+  return details(key,await readPackage(file));
 }
 function recents() {
   try {
@@ -137,7 +155,9 @@ export async function catalogue(active) {
     catch { /* The tours included with the page still work without IndexedDB. */ }
   }
   const rank = c => c.key === active ? -1 : recent.indexOf(c.key) < 0 ? Infinity : recent.indexOf(c.key);
-  return cards.sort((a,b) => rank(a) - rank(b)).map(c => ({ ...c, active: c.key === active }));
+  return cards.sort((a,b) => rank(a) - rank(b)).map(c => ({
+    ...c, name:details(c.key,c).name, active: c.key === active
+  }));
 }
 
 export async function initialHouse(options) {

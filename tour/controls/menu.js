@@ -1,6 +1,10 @@
 // The menu of a short right click. On furniture: turn, styles, copy, cut, paste, delete and store. On a wall, a floor
 // or a ceiling: paste and the finishes of that part of the room.
-import { kinds } from '../shared/catalog.js';
+import { kinds, shapeOf } from '../shared/catalog.js';
+import { editable } from '../navigation/installed.js';
+import { activate, acceptDrop, affected, contactHit, duplicateSpot, erase, planPaste, surfaceAt } from '../navigation/place.js';
+import { isObject } from '../shared/placement.js';
+import { AddFurniture } from './add.js';
 import { icon } from '../shared/icons.js';
 import { sizeText } from './pack.js';
 import { CHOICES, NAMES } from '../navigation/rooms.js';
@@ -18,75 +22,265 @@ export function nextOf(item) {
 export class ContextMenu {
   constructor(tour) {
     this.tour = tour;
+    this.picker = new AddFurniture(tour);
     this.box = make('section', { className: 'panel', id: 'context', hidden: true });
     this.box.setAttribute('role', 'menu');
-    document.body.append(this.box);
-    addEventListener('pointerdown', e => { if (!this.box.hidden && !this.box.contains(e.target)) this.close(); }, true);
+    this.flyout=make('section',{className:'panel',id:'context-flyout',hidden:true});
+    document.body.append(this.box,this.flyout);
+    addEventListener('pointerdown',e=>{
+      if(!this.box.hidden && ![this.box,this.flyout,this.picker.panel].some(p=>p.contains(e.target)))this.close();
+    },true);
+    this.box.onpointerover=e=>{
+      const row=e.target.closest('.item');
+      // A diagonal path into the flyout can cross another command.
+      if(!this.trigger || !row || row.hasAttribute('aria-haspopup') || row.classList.contains('context-paste'))return;
+      clearTimeout(this.later);
+      this.later=setTimeout(()=>{ if(row.matches(':hover'))this.hideChild(); },220);
+    };
+    this.box.onscroll=()=>this.align();
+    addEventListener('resize',()=>this.align());
+    this.picker.panel.addEventListener('close',()=>{
+      if(!this.picker.panel.open && this.trigger?.classList.contains('context-add'))this.close();
+    });
+    this.flyout.oncontextmenu=e=>e.preventDefault();
     addEventListener('keydown', e => this.key(e), true);
     this.box.addEventListener('contextmenu', e => e.preventDefault());
   }
-  get open() { return !this.box.hidden; }
+  get open() { return !this.box.hidden || this.picker.panel.open; }
 
   // Opens for the thing below the pointer.
-  show(e) {
+  show(e, hit=this.tour.controls.pick()) {
     const { ui, controls } = this.tour;
-    if (ui.photo || ui.measuring) return;
+    if (ui.photo || ui.touring || this.tour.mover.hold && !ui.pack.hand) return;
     if (ui.pack.hand) { ui.pack.select(null); ui.pack.letGo(); return; }
-    const hit = controls.pick();
+    ui.clearAction();
+    controls.stopWalk();
     if (!hit&&!this.tour.pasteHouse) return;
-    const { x, y } = controls.mouseLocked ? { x: innerWidth / 2, y: innerHeight / 2 } : controls.pointer;
+    const { x, y } = controls.mouseLocked ? { x: innerWidth / 2, y: innerHeight / 2 } : {x:e?.clientX ?? controls.pointer.x,y:e?.clientY ?? controls.pointer.y};
     controls.lock(false);
+    this.hideChild();
+    this.tour.effects.clearPaste();
     this.hit = hit;
+    const target=contactHit(this.tour,hit);
+    this.tour.effects.mark(target,surfaceAt(this.tour,target)?.raised || isObject((hit?.item??hit?.piece)?.kind));
     if (!hit) this.box.replaceChildren(make('div',{className:'commands'}));
-    else if (hit.item) this.forItem(hit.item); else if (hit.door) this.forDoor(hit.door); else this.forSurface(hit);
-    if(this.tour.pasteHouse)this.box.querySelector('.commands')?.append(this.line('Paste house','paste','Ctrl V',this.tour.pasteHouse));
+    else if (hit.item || hit.piece) this.forItem(hit.item ?? hit.piece); else if (hit.door) this.forDoor(hit.door); else this.forSurface(hit);
+    const history=make('div',{className:'context-history'});
+    for(const [by,name] of [[-1,'Undo'],[1,'Redo']]) {
+      const b=this.line(name,name.toLowerCase(),'',()=>this.tour.undo(by));
+      b.disabled=!this.tour.history.can(by);
+      history.append(b);
+    }
+    if(hit && !hit.door && !this.tour.items.hidden) {
+      const add=this.branch('Add Furniture','sofa',()=>this.picker.show(contactHit(this.tour,this.hit),x,y));
+      add.classList.add('context-add');
+      if(ui.mobile.active)history.prepend(add);
+      else this.box.querySelector('.commands').prepend(add);
+    }
+    if(ui.mobile.active)this.box.prepend(history);else this.box.append(history);
+    if(this.tour.pasteHouse) {
+      const shortcut=this.box.querySelector('.context-paste')?'':'Ctrl V';
+      this.box.querySelector('.commands')?.append(this.line('Paste house','paste',shortcut,this.tour.pasteHouse));
+    }
+    if (ui.mobile.active) {
+      const rows=ui.mobile.visitActions().map(entry=>this.line(entry.name,entry.sign,'',entry.act));
+      this.box.querySelector('.commands')?.append(...rows);
+    }
     this.openAt(x, y);
   }
   openAt(x, y) {
     this.box.hidden = false;
-    // The size without the movement of the animation
-    const { offsetWidth: wide, offsetHeight: high } = this.box, room = Math.max(high + 16, document.getElementById('stack').getBoundingClientRect().top - 8);
-    this.box.style.left = `${Math.max(8, Math.min(x + 6, innerWidth - wide - 8))}px`;
-    this.box.style.top = `${Math.max(8, Math.min(y - 10, room - high))}px`;
+    this.box.scrollTop = 0;
+    this.anchor={x,y};
+    this.align();
     sound('open');
   }
-  close() { if (this.box.hidden) return; this.box.hidden = true; this.tour.canvas.focus({ preventScroll: true }); if (!this.tour.toolbox.moving) this.tour.ui.choose(null); }
+
+  align() {
+    if(this.box.hidden)return;
+    const {box,anchor:{x,y}}=this, gap=this.tour.ui.mobile.active ? 6 : 28;
+    const maxX=innerWidth-box.offsetWidth-8;
+    const right=x<innerWidth/2;
+    box.style.left=Math.max(8,Math.min(maxX,right ? x+gap : x-gap-box.offsetWidth))+'px';
+    box.style.top=Math.max(8,Math.min(y-20,innerHeight-box.offsetHeight-8))+'px';
+    if(this.trigger && !(this.tour.ui.mobile.active && this.picker.panel.open))
+      this.alignChild(this.picker.panel.open ? this.picker.panel : this.flyout);
+  }
+
+  alignChild(panel) {
+    if(!this.trigger)return;
+    const {box,trigger}=this, w=panel.offsetWidth, h=panel.offsetHeight;
+    const left=box.offsetLeft, right=left+box.offsetWidth;
+    const row=trigger.getBoundingClientRect();
+    // Use the outer edge of the menu. Flip the panel at a screen edge.
+    const onRight=right+4+w<=innerWidth-8 || (left<w+12 && left<innerWidth-right);
+    // Keep a gap for the marker when the two panels straddle the click.
+    const {x:click}=this.anchor;
+    const x=onRight ? Math.max(right+4,click+30) : Math.min(left-4-w,click-30-w);
+    panel.style.left=Math.max(8,Math.min(x,innerWidth-w-8))+'px';
+    panel.style.top=Math.max(8,Math.min(row.top,innerHeight-h-8))+'px';
+    panel.style.transformOrigin=onRight ? 'left top' : 'right top';
+  }
+
+  hideChild(focus=false) {
+    clearTimeout(this.later);
+    const trigger=this.trigger;
+    if(!trigger)return;
+    this.trigger=null;
+    trigger.setAttribute('aria-expanded','false');
+    this.flyout.hidden=true;
+    this.flyout.replaceChildren();
+    if(this.picker.panel.open) {
+      this.picker.clear();
+      this.picker.panel.close();
+    }
+    if(focus)trigger.focus({preventScroll:true});
+  }
+
+  branch(name,sign,show) {
+    const b=menuLine({name,sign,list:true});
+    b.setAttribute('aria-expanded','false');
+    const open=focus=>{
+      clearTimeout(this.later);
+      if(this.trigger!==b) {
+        this.hideChild();
+        this.trigger=b;
+        b.setAttribute('aria-expanded','true');
+        show();
+      }
+      if(focus) {
+        if(this.picker.panel.open)this.picker.search.focus({preventScroll:true});
+        else this.flyout.querySelector('button,input')?.focus({preventScroll:true});
+      }
+    };
+    b.onclick=()=>open(true);
+    b.onpointerenter=e=>{
+      if(e.pointerType!=='mouse' || this.tour.ui.mobile.active)return;
+      clearTimeout(this.later);
+      this.later=setTimeout(()=>open(false),190);
+    };
+    b.onpointerleave=()=>clearTimeout(this.later);
+    b.onkeydown=e=>{
+      if(e.key==='ArrowRight'){ e.preventDefault(); e.stopPropagation(); open(true); }
+    };
+    return b;
+  }
+
+  choices(title,...content) {
+    const back=make('button',{className:'round',type:'button',title:'Back',onclick:()=>this.hideChild(true)},icon('left'));
+    back.setAttribute('aria-label','Back to menu');
+    const head=make('header',{},back,make('h2',{textContent:title}));
+    this.flyout.replaceChildren(head,...content);
+    this.flyout.hidden=false;
+    this.alignChild(this.flyout);
+  }
+
+  close() {
+    if(this.box.hidden)return;
+    this.hideChild();
+    this.box.hidden=true;
+    this.tour.effects.clearPaste();
+    this.tour.effects.unmark();
+    this.tour.canvas.focus({preventScroll:true});
+    if (!this.tour.toolbox.moving) this.tour.ui.choose(null);
+  }
 
   line(name, sign, keys, act, danger = false) { return menuLine({ name, sign, keys, danger, act: () => { this.close(); act(); } }); }
 
+  pasteRow() {
+    const {actions,effects,ui}=this.tour;
+    const kind=kinds.get(actions.clip.kind), label=kind?.name??'item';
+    const name=ui.mobile.active ? 'Paste '+label : isObject(kind) ? 'Paste object' : 'Paste furniture';
+    let proposal;
+    const row=this.line(name,'paste','Ctrl V',()=>actions.paste(this.hit,proposal));
+    row.title='Paste '+label;
+    row.setAttribute('aria-label',row.title);
+    row.classList.add('context-paste');
+    const show=()=>{
+      if(ui.mobile.active || this.box.hidden)return;
+      this.hideChild();
+      proposal=actions.preparePaste(this.hit);
+      if(!proposal)return;
+      effects.showPaste(proposal);
+      const {plan}=proposal;
+      row.title=plan.message??(plan.overlaps?.length?'Paste with some overlap. Keep both pieces.':'Paste '+label);
+      row.classList.toggle('overlap',!!plan.overlaps?.length);
+    };
+    row.onpointerenter=e=>{
+      if(e.pointerType!=='mouse')return;
+      if(!this.trigger)return show();
+      clearTimeout(this.later);
+      this.later=setTimeout(()=>{if(row.matches(':hover'))show();},220);
+    };
+    row.onfocus=show;
+    row.onpointerleave=row.onblur=()=>effects.clearPaste();
+    return row;
+  }
+
+  resetTarget() {
+    this.hideChild();
+    this.hit=null;
+    this.tour.effects.clearPaste();
+    this.tour.effects.unmark();
+  }
+
   showTool(name, entries, x, y) {
+    this.resetTarget();
     const rows = entries.map(entry => menuLine({ ...entry, act: () => { this.close(); entry.act(); } }));
     this.box.replaceChildren(make('h2', { textContent: name }), make('div', { className: 'commands' }, ...rows));
     this.openAt(x, y);
     rows[0].focus({ preventScroll: true });
   }
 
-  forItem(item) {
-    const { tour, box } = this, { actions, ui, items } = tour, { kind } = item;
-    ui.choose(item);
+  forItem(target) {
+    const { tour, box } = this, { actions, ui, items } = tour;
+    const spec=target.source && editable(tour,target);
+    if(target.source && !spec)return this.forSurface(this.hit);
+    const kind=spec ? kinds.get(spec.kind) : target.kind;
+    let item=spec ? {...spec,kind,shape:shapeOf(tour.materials,spec.kind,spec.style,spec.more)} : target;
+    let current=target;
+    const live=()=>{
+      item=current=activate(tour,current);
+      this.hit={...this.hit,piece:null,item};
+      return item;
+    };
+    if(!spec)ui.choose(item);
     const value = make('output', { textContent: `${Math.round(item.turn)}°` }), slider = make('input', { type: 'range', min: 0, max: 359, value: Math.round(item.turn) });
     slider.setAttribute('aria-label', 'Turn');
-    slider.oninput = () => { value.textContent = `${slider.value}°`; actions.turnTo(item, +slider.value, false); };
-    slider.onchange = () => actions.turnTo(item, +slider.value, true);
-    const by = d => { actions.turnTo(item, item.turn + d, true); slider.value = Math.round(item.turn); value.textContent = `${Math.round(item.turn)}°`; };
+    slider.oninput = () => { value.textContent = `${slider.value}°`; actions.turnTo(live(), +slider.value, false); };
+    slider.onchange = () => actions.turnTo(live(), +slider.value, true);
+    const by = d => { actions.turnTo(live(), item.turn + d, true); slider.value = Math.round(item.turn); value.textContent = `${Math.round(item.turn)}°`; };
     const step = (sign, d) => { const b = make('button', { type: 'button', className: 'round', title: `Turn ${Math.abs(d)} degrees to the ${sign.slice(5)}`, onclick: () => { sound('tap'); by(d); } }, icon(sign)); b.setAttribute('aria-label', b.title); return b; };
     const names = Object.keys(kind.styles), styles = make('div', { className: 'choices' });
     if (names.length > 1) for (const name of names) {
       const canvas = make('canvas', { width: 120, height: 120 }), b = make('button', { type: 'button', className: 'slot full', title: name }, canvas, make('small', { textContent: name }));
       b.setAttribute('aria-pressed', name === item.style);
       ui.pack.thumbs.show(canvas, { kind: kind.id, style: name, more: item.more });
-      b.onclick = () => { for (const o of styles.children) o.setAttribute('aria-pressed', o === b); actions.restyle(item, name); };
+      b.onclick = () => { for (const o of styles.children) o.setAttribute('aria-pressed', o === b); actions.restyle(live(), name); };
       styles.append(b);
     }
     box.replaceChildren(make('h2', { textContent: kind.name }), make('p', { className: 'num', textContent: sizeText(item.shape.box) }),
       make('div', { className: 'turn' }, step('turn-left', 45), slider, value, step('turn-right', -45)),
       ...(names.length > 1 ? [make('h3', { textContent: 'Styles' }), styles] : []),
-      make('div', { className: 'commands' }, ...(kind.moves ? kind.moves.steps.filter(s => s[1] !== (item.more?.[kind.moves.key] ?? Object.values(kind.styles)[0][kind.moves.key])).map(s => this.line(s[0], 'right', '', () => actions.next(item, s))) : []), this.line('Copy', 'copy', 'Ctrl C', () => actions.copy(item)), this.line('Cut', 'cut', 'Ctrl X', () => actions.cut(item)), ...(actions.clip ? [this.line('Paste', 'paste', 'Ctrl V', () => actions.paste(this.hit))] : []), this.line('Put in the inventory', 'store', '', () => ui.putAway(item)), make('div', { className: 'gap' }), this.line('Delete', 'trash', 'Del', () => actions.remove(item), true)));
+      make('div', { className: 'commands' }, ...(kind.moves ? kind.moves.steps.filter(s => s[1] !== (item.more?.[kind.moves.key] ?? Object.values(kind.styles)[0][kind.moves.key])).map(s => this.line(s[0], 'right', '', () => actions.next(live(), s))) : []), this.line('Copy', 'copy', 'Ctrl C', () => actions.copy(item)), this.line('Cut', 'cut', 'Ctrl X', () => actions.cut(live())), ...(actions.clip ? [this.pasteRow()] : []), this.line('Put in the inventory', 'store', '', () => ui.putAway(live())), make('div', { className: 'gap' }), this.line('Delete', 'trash', 'Del', () => actions.remove(live()), true)));
+    const duplicate=this.line('Duplicate','copy','Ctrl D',()=>actions.duplicate(item,current));
+    const move=this.line('Move','hand','',()=>ui.mobile.pickup.start(current.source ? this.hit : {...this.hit,item:current,piece:null}));
+    const commands=box.querySelector('.commands');
+    commands.prepend(move,duplicate);
+    const turn=box.querySelector('.turn');
+    if(ui.mobile.active)turn.before(commands);
+    else {
+      const parts=[turn,...box.querySelectorAll('h3,.choices')];
+      for(const part of parts)part.remove();
+      commands.prepend(this.branch(names.length>1?'Turn and style':'Turn','turnPiece',()=>this.choices(kind.name,...parts)));
+    }
+    commands.classList.add('edit-commands');
     if (items.hidden) box.hidden = true;
   }
 
   // A polaroid of the album
   showPhoto(photo, x, y) {
+    this.resetTarget();
     const { album } = this.tour.ui, { photos } = album, line = (...a) => this.line(...a);
     this.box.replaceChildren(make('h2', { textContent: photo.room }), make('p', { className: 'num', textContent: `${new Date(photo.time).toLocaleString([], { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, ${photo.width} x ${photo.height}` }),
       make('div', { className: 'commands' }, line('Open', 'full', 'Click', () => album.show(photo)), line('Copy', 'copy', '', () => album.copy(photo)), line('Share', 'share', '', () => album.share(photo)), line('Save', 'save', '', () => album.save(photo)), ...(photo.spot ? [line('Put on the pile', 'store', '', () => album.toPile(photo))] : []),
@@ -110,14 +304,34 @@ export class ContextMenu {
       b.onclick = () => { for (const o of swatches.children) o.setAttribute('aria-pressed', o === b); actions.setFinish(place.room, place.part, name); };
       swatches.append(b);
     }
-    const title = place ? `${house.room(place.room).name}: ${place.part}` : 'House';
-    box.replaceChildren(make('h2', { textContent: title }), ...(list ? [make('h3', { textContent: 'Finish' }), swatches] : []), make('div', { className: 'commands' }, ...(actions.clip ? [this.line(`Paste ${(kinds.get(actions.clip.kind)?.name ?? '').toLowerCase()}`, 'paste', 'Ctrl V', () => actions.paste(hit))] : []), this.line('Inventory', 'sofa', 'I', () => tour.ui.pack.show())));
+    const title = place ? house.room(place.room).name+' · '+place.part : 'House';
+    const commands=make('div',{className:'commands'});
+    if(list)commands.append(this.branch('Change surface','pen',()=>this.choices(title,swatches)));
+    if(actions.clip)commands.append(this.pasteRow());
+    commands.append(this.line('Inventory','store','I',()=>tour.ui.pack.show()));
+    box.replaceChildren(make('h2',{textContent:title}),commands);
   }
 
   key(e) {
-    if (this.box.hidden) return;
-    if (e.key === 'Escape') { this.close(); e.stopImmediatePropagation(); e.preventDefault(); }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const all = [...this.box.querySelectorAll('button')], i = all.indexOf(document.activeElement); all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus(); e.stopImmediatePropagation(); e.preventDefault(); }
+    if(this.box.hidden)return;
+    if(this.picker.panel.open && this.picker.panel.contains(e.target)) {
+      if(e.key==='Escape' && this.picker.categories.hidden) {
+        e.stopImmediatePropagation();e.preventDefault();
+        if(this.tour.ui.mobile.active)this.close();else this.hideChild(true);
+      }
+      return;
+    }
+    if(e.key==='Escape' || e.key==='ArrowLeft' && this.trigger && e.target.type!=='range') {
+      if(this.trigger)this.hideChild(true);else this.close();
+      e.stopImmediatePropagation();e.preventDefault();
+    }
+    if(e.key==='ArrowDown' || e.key==='ArrowUp') {
+      const panel=this.flyout.contains(e.target)?this.flyout:this.box;
+      const all=[...panel.querySelectorAll('button:enabled')];
+      const i=all.indexOf(document.activeElement);
+      all[(i+(e.key==='ArrowDown'?1:all.length-1))%all.length]?.focus();
+      e.stopImmediatePropagation();e.preventDefault();
+    }
   }
 }
 
@@ -143,26 +357,58 @@ export class Actions {
     return e.target.closest?.('input, textarea, [contenteditable]') || document.querySelector('dialog[open]') ||
       ui?.welcoming || ui?.pack.open || !document.documentElement.dataset.ready;
   }
-  value(item) { return { kind: item.kind.id, style: item.style, more: item.more, turn: item.turn }; }
+  value(item) { return { kind:item.kind.id, style:item.style, more:structuredClone(item.more), turn:item.turn }; }
   done(name) { sound(name); this.tour.commit(); }
 
   copy(item) { this.clip = this.value(item); sound('tap'); this.tour.ui.message(`${item.kind.name} copied`); }
-  cut(item) { this.clip = this.value(item); this.tour.items.remove(item); this.done('close'); }
-  remove(item) { this.tour.items.remove(item); this.done('close'); }
+  cut(item) {
+    if(item.children?.size)return this.tour.ui.message('Move the objects on top before cutting this piece.',true);
+    if(item.gone || this.tour.history.busy)return;
+    this.clip = this.value(item);
+    this.remove(item);
+  }
+  remove(item) {
+    if(item.gone || this.tour.history.busy)return;
+    const victims=affected(this.tour,[item]);
+    erase(this.tour,victims);
+    this.tour.history.record();
+    sound('close');
+  }
 
-  // At the pointer when the place is free. If it is not, the piece goes in the hand.
-  async paste(hit = this.tour.controls.pick()) {
-    const { clip, tour } = this, { items, mover, ui } = tour;
-    if (!clip) return;
-    const kind = kinds.get(clip.kind), { kind: id, style, more, turn } = clip;
-    if (hit && kind.on === 'floor') {
-      const item = items.add({ kind: id, style, more, turn, at: [hit.feet[0], hit.feet[1], tour.house.levelAt(hit.feet[2] - 0.3).z] }, true), place = mover.settle(item, item.at[0], item.at[1], turn);
-      if (place.good) { items.free(item); items.move(item, place.at, place.turn); items.changed(); ui.choose(item); return this.done('put'); }
-      items.remove(item, true);
+  duplicate(item,source=item) {
+    const plan=duplicateSpot(this.tour,item,source,item.turn);
+    if(!plan)return this.tour.ui.message('No clear space beside this piece. Copy and paste it in a clear spot.',true);
+    return acceptDrop(this.tour,this.value(item),plan);
+  }
+
+  preparePaste(hit) {
+    const {clip,tour}=this;
+    if (!clip || tour.mover.hold || tour.history.busy || !kinds.has(clip.kind))return;
+    const kind=kinds.get(clip.kind);
+    const shape=shapeOf(tour.materials,clip.kind,clip.style,clip.more);
+    const {menu,mobile}=tour.ui;
+    let prefer;
+    if(!mobile.active && !menu.box.hidden && menu.hit===hit) {
+      // Camera right in plan coordinates. Favor the side away from the menu.
+      const m=tour.camera.matrixWorld.elements;
+      const side=menu.box.offsetLeft<menu.anchor.x ? 1 : -1;
+      prefer=[side*m[0],-side*m[2]];
     }
-    ui.pack.turn = turn;
-    await ui.pack.take({ kind: id, style, more });
-    ui.message(`Click to put the ${kind.name.toLowerCase()} down`);
+    const plan=planPaste(tour,{kind,shape},hit,clip.turn,prefer);
+    return {clip,shape,plan,hit,version:tour.items.version};
+  }
+
+  paste(hit=this.tour.controls.pick(),proposal) {
+    const {tour,clip}=this;
+    if (!clip || tour.mover.hold || tour.history.busy)return;
+    if (proposal?.clip!==clip || proposal.hit!==hit || proposal.version!==tour.items.version)
+      proposal=this.preparePaste(hit);
+    if (!proposal)return;
+    const {plan}=proposal;
+    if (!plan.good)return tour.ui.message(plan.message,true);
+    const added=acceptDrop(tour,clip,plan);
+    if (added && plan.overlaps?.length)tour.ui.message('Pasted with some overlap. Both pieces kept.');
+    return added;
   }
 
   // The things on a table turn with it. A wall piece stays flat on its wall.
@@ -200,11 +446,17 @@ export class Actions {
     if (ctrl && code === 'KeyZ') return act(() => tour.undo(e.shiftKey ? 1 : -1));
     if (ctrl && code === 'KeyY') return act(() => tour.undo(1));
     if (ctrl && code === 'KeyV' && this.clip) {
+      if(!ui.menu.box.hidden && ui.menu.hit && ui.menu.box.querySelector('.context-paste'))return act(()=>{
+        const hit=ui.menu.hit, proposal=this.preparePaste(hit);
+        ui.menu.close();
+        this.paste(hit,proposal);
+      });
       clearTimeout(this.pendingPaste);
       this.pendingPaste = setTimeout(() => this.paste(), 120);
       return;
     }
     if (!item || items.hidden || tour.mover.hold) return;
+    if (ctrl && code === 'KeyD') return act(() => this.duplicate(item));
     if (ctrl && code === 'KeyC') return act(() => this.copy(item));
     if (ctrl && code === 'KeyX') return act(() => this.cut(item));
     if (!ctrl && (code === 'Delete' || code === 'Backspace')) return act(() => this.remove(item));

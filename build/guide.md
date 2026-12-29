@@ -128,7 +128,7 @@ node HousePNG.mjs draft.json home.png
 node HousePNG.mjs home.png restored.json
 ```
 
-The same two commands repair a PuttyPNG from before version 0.7.4, which the viewer no longer opens. Restore the JSON from the old PNG, correct any reported fault, and make a new PNG from that JSON.
+The same two commands repair a PuttyPNG from before version 0.8.0, which the viewer no longer opens. Restore the JSON from the old PNG, correct any reported fault, and make a new PNG from that JSON.
 
 To tell versions apart, set `"label":"Ideal"` at the root of the script. The card shows the label in green, apart from the house name.
 
@@ -243,9 +243,9 @@ Open Rooms and select Jump scare points below the floor plan. Select a floor and
 
 For the Garden Studio bedroom door, use `"scarePoints":[[21.5,10],[15,10]]`. The door center is [18.5,10]. Put up to eight points on either side, within 20 feet of the opening and at least 0.4 feet beyond the door plane. Keep a straight path from the opening. The tour checks the floor, walls, other doors and furniture. It selects a clear point on the far side. If there is none, it tries an automatic position behind the same door. Leave the field out to use automatic placement. Locked doors and the safe entrance do not count.
 
-Turn on Jump scares in Gameplay. First Time selects a check between 20% and 80% of eligible doors. With one door, the first check starts the attempt. A visible encounter switches later searches to Not Always There. In that mode, 10% of searches have a clear house. Check all eligible doors to win those searches. The other 90% select a check between 50% and 100%.
+Open the Tour menu and turn on Jump scares. First Time selects a check between 20% and 80% of eligible doors. With one door, the first check starts the attempt. A visible encounter switches later searches to Not Always There. In that mode, 10% of searches have a clear house. Check all eligible doors to win those searches. The other 90% select a check between 50% and 100%.
 
-Open a door or walk through it. If a position is blocked, follow the light. It can lead back to an earlier door. If there is no reachable position behind a door, step back and face the open doorway. A figure can appear at the frame. If the house has no safe position, continue the tour or select New door search in Gameplay.
+Open a door or walk through it. If a position is blocked, follow the light. It can lead back to an earlier door. If there is no reachable position behind a door, step back and face the open doorway. A figure can appear at the frame. If the house has no safe position, continue the tour or select New door search in the Tour menu.
 
 Select Copy First Time jump scare link to share an enabled visit. Use `?vibe=1&scare=first` or `?vibe=1&scare=random` for a visit. Use `?vibe=0` to turn the game off.
 
@@ -344,7 +344,7 @@ Studio gives an STD-E13 warning for a dense mesh or for many long numbers. Corre
 
 ## Share a PuttyPNG blueprint
 
-Use **Save PuttyPNG** to save the tour and its matching editable draft together. Studio and the HousePNG tool draw the compiled house, floor plans and available lot data on the card. Keep the original file. The viewer and Studio open cards of version 0.7.4 or later. A card with engine trees needs version 0.7.5. Use HousePNG.mjs to restore the JSON from an earlier card and make a new one. To share the current tour, use the viewer share button or the following code.
+Use **Save PuttyPNG** to save the tour and its matching editable draft together. Studio and the HousePNG tool draw the compiled house, floor plans and available lot data on the card. Keep the original file. The viewer and Studio use card version 0.8.0. Use HousePNG.mjs to restore the JSON from an earlier card and make a new one. To share the current tour, use the viewer share button or the following code.
 
 Use the current viewer or AI Studio page. Wait for `window.HouseBlueprint`. Read its `help` text, `example` and `schema`. Use the three optional inspection passes when tools are available. Never include private reference images. Use the browser to create a checked card from the exported file.
 
@@ -379,6 +379,16 @@ Choose a verified free position for each instance. Place each item at its bottom
 
 Use unique lowercase IDs. A pack has 1 to 64 designs. Use up to 256 named colored boxes per design. Keep all boxes inside the declared width, depth and height. Check each changed base first with `B.check`. Copy its resolved hash into the next design's base. Use add, change and remove to describe the differences. A variant can refer only to an earlier design. Keep shared geometry in the base.
 
+Use the [F001 pack schema](../blueprint/pack.schema.json) and [example pack](../blueprint/example.pack.json). Set mount to table for small objects and floor for a bed. A table or cabinet can support a table lamp. In the tour, tap a piece and select its action button.
+
 Use hinge, slide or light on one existing box per action. A design has at most 32 actions. A house has at most 256 active controls. Keep doors and drawers clear of the walk. These poses do not move collision boundaries. No code, external resources or custom shaders are allowed in a pack.
+
+The optional label has up to 40 characters. The optional ms field sets the duration from 80 to 1500 milliseconds. For hinge, use left, right, top or bottom and 1 to 135 whole degrees. For slide, use a distance of 0.001 to 100 feet and an optional direction of front, back, left, right, up or down. A light command changes the glow of one box. For example, a folding bed and a drawer can use these commands.
+
+```json
+[{"type":"hinge","box":"bed","edge":"bottom","degrees":90,"ms":720,"label":"Fold bed"},{"type":"slide","box":"drawer","distance":1,"label":"Drawer"}]
+```
+
+For a house draft, set name, revision and label at the root. The optional card object can hold address, author and modified (YYYY-MM-DD). Leave private details out of shared files. The address switch only controls the printed face.
 
 Check both furnished and empty walks after placement. B.make stops for a failed walk. Use `B.download(furnished)` for the house. Use `B.download(standalone)` only to deliver an independent collection. The viewer accepts an original furniture PNG or a file named *.pack.json. Keep the full model, both PNGs if necessary, and the editable sources together.

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { FOOT } from '../shared/kit.js';
 import { outOf } from './items.js';
+import { isObject, supports } from '../shared/placement.js';
 
 const RAD = Math.PI / 180, GAP = 0.04, NEAR_WALL = 0.45, LINE_UP = 0.22;
 const angle = (a, b) => { const d = ((a - b) % 360 + 540) % 360 - 180; return d; };
@@ -50,9 +51,22 @@ function travelLimit(box, wall, dx, dy) {
   return Math.max(0,entry-.005/Math.hypot(dx,dy));
 }
 
+// A raised object moves over the surface under its foot. A fitted counter
+// belongs to the house mesh and does not have a movable parent.
+export function objectHeight(hold,picker,x,y,floor) {
+  if(floor===null)return null;
+  const {item,family,from}=hold;
+  const height=Math.max(item.at[2],from.at[2])+item.shape.box.z[0];
+  const hit=picker.below(x,y,Math.max(floor+4.25,height+.15),{skip:family});
+  if (!hit || hit.z<floor-.08)return floor;
+  const base=hit.item??hit.piece;
+  if (hit.door || !(hit.normal?.y>.7) || (base && !supports(base.kind,item.kind)))return null;
+  return hit.z+.002;
+}
+
 // All coordinates here are feet. Rotate about the footprint center even
 // when a package puts the local origin on the back or corner of the item.
-export function furnitureStep(hold, walker, x, y, half = false) {
+export function furnitureStep(hold, walker, x, y, half = false, picker) {
   const {item,family} = hold, {turn,at,shape} = item;
   const start = boxOf(item,at,turn), fraction = half ? .5 : 1;
   const angle = (x || y ? 0 : 45)*fraction;
@@ -60,10 +74,13 @@ export function furnitureStep(hold, walker, x, y, half = false) {
   const dy = 2*fraction*(x*start.w*start.u[1]+y*start.d*start.u[0]);
   const base = walker.house.levelAt(hold.from.at[2]+shape.box.z[0]).z;
   const floor = (u,v) => walker.ground(u,v,base+.05);
+  const object=isObject(item.kind);
+  const bottom=at[2]+shape.box.z[0];
   const parts = [...family].map(one => {
     const box = boxOf(one,one.at,one.turn);
-    const low = base+one.at[2]-at[2]-shape.box.z[0];
+    const low = (object ? bottom : base)+one.at[2]-at[2]-shape.box.z[0];
     const walls = walker.colliders.filter(c=>!c.off && !c.item &&
+      !(object && c.furniture===false && c.z1<=bottom+.35) &&
       c.z1 > low+one.shape.box.z[0]+.001 && c.z0 < low+one.shape.box.z[1]-.001)
       .map(c=>strip(c.a,c.b,c.r,c.wall));
     return {box,walls};
@@ -102,9 +119,9 @@ export function furnitureStep(hold, walker, x, y, half = false) {
         if (pass===7) return null;
       }
     }
-    const z = floor(u,v);
-    if (z===null) return null;
-    const bottom = at[2]+shape.box.z[0];
+    const ground=floor(u,v);
+    const z=object ? (picker ? objectHeight(hold,picker,u,v,ground) : bottom) : ground;
+    if (z===null || ground===null) return null;
     return {at:[...rotate(at[0],at[1]),at[2]+(z-bottom)*t],turn:turn+angle*t};
   };
   const target = position(1);
@@ -162,9 +179,11 @@ export class Mover {
     if (on === 'table') {
       const hit = this.picker.cast(origin, direction, options);
       if (!hit) return null;
+      if (hit.door)return null;
+      let base = hit.item ?? hit.piece;
       if (hit.normal.y > 0.7) { [x, y, z] = hit.feet; if (z > hold.from.at[2] + 0.02 || !hold.started) { hold.off = [0, 0, 0]; } }
-      else { const b = this.picker.below(hit.feet[0] + hit.normal.x * 0.35, hit.feet[1] - hit.normal.z * 0.35, hit.feet[2] + 0.02, { skip: hold.family }); if (!b) return null; [x, y, z] = [hit.feet[0] + hit.normal.x * 0.35, hit.feet[1] - hit.normal.z * 0.35, b.z]; }
-      return { at: [x, y, z + 0.002], turn: hold.want, good: true };
+      else { const b = this.picker.below(hit.feet[0] + hit.normal.x * 0.35, hit.feet[1] - hit.normal.z * 0.35, hit.feet[2] + 0.02, { skip: hold.family }); if (!b || b.door || !(b.normal?.y>.7))return null; base = b.item ?? b.piece; [x, y, z] = [hit.feet[0] + hit.normal.x * 0.35, hit.feet[1] - hit.normal.z * 0.35, b.z]; }
+      return { at: [x, y, z + 0.002 - item.shape.box.z[0]], turn: hold.want, good: !base || supports(base.kind,item.kind) };
     }
     // A new piece follows the person to a different floor.
     if (hold.preview) { const z0 = this.walker.house.levelAt(this.walker.z).z; hold.height = z0; item.at[2] = z0; }

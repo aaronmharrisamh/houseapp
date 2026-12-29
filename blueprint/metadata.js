@@ -26,7 +26,7 @@ const date=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))?s:unde
 export function metadata({house,pack,records},options={}){
   const geometry=house?analyzeHouse(house):undefined;
   const facts=house?.blueprint??{}, hiddenAddress=options.showAddress===false;
-  const address=label(facts.address)||label(house?.model.address)||[house?.model.name,house?.name].map(label).find(s=>street.test(s));
+  const address=Object.hasOwn(facts,'address')?label(facts.address):label(house?.model.address)||[house?.model.name,house?.name].map(label).find(s=>street.test(s));
   let title=label(facts.title)||label(house?.name)||label(pack?.name)||'House plan';
   if(hiddenAddress&&house&&(street.test(title)||address&&title.toLowerCase().includes(address.toLowerCase())))title='House plan';
   let tag=label(facts.label);
@@ -39,4 +39,21 @@ export function metadata({house,pack,records},options={}){
     sqft:geometry?.net==null?undefined:Math.round(geometry.net),officialSqft:geometry?.total?.sqft,
     acres:geometry?.site?.acres,year:Number.isInteger(year)&&year<10000?year:undefined,
     customCount:house?(house.furnishings?.placements.length??0)+(house.groups?.filter(g=>g.customMesh).length??0):records?.length??0};
+}
+
+export function withDetails(house,fields) {
+  const name=label(fields.title), revision=Number(fields.revision);
+  if(!name || name.length>120)throw Error('Use 1 to 120 characters for the title.');
+  if(!Number.isSafeInteger(revision) || revision<1 || revision>=Number.MAX_SAFE_INTEGER)
+    throw Error('Use a positive whole revision number.');
+  const modified=label(fields.modified);
+  if(modified && (!date(modified) || new Date(modified).toISOString().slice(0,10)!==modified))
+    throw Error('Use a valid date.');
+  const card={address:label(fields.address),author:label(fields.author).slice(0,55),modified};
+  const updated=withLabel(house,fields.label);
+  const result={...updated,name,revision,model:{...updated.model,name},
+    blueprint:{...updated.blueprint,...card,title:name}};
+  if(updated.studio?.source)result.studio={...updated.studio,
+    source:{...updated.studio.source,name,revision,card}};
+  return result;
 }

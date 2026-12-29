@@ -52,21 +52,27 @@ function box(value) {
 }
 
 function action(value) {
-  fields(value, ['type', 'box'], ['edge', 'degrees', 'distance']);
+  const optional=['label','ms'];
+  fields(value, ['type', 'box'], [...optional,'edge','degrees','distance','direction']);
+  if (Object.hasOwn(value,'label')) check(name(value.label).length<=40,'Shorten the action label.');
+  if (Object.hasOwn(value,'ms')) check(Number.isInteger(value.ms) && value.ms>=80 && value.ms<=1500,
+    'Use 80 to 1500 milliseconds.');
   const target = identifier(value.box);
   switch (value.type) {
     case 'hinge':
-      fields(value, ['type', 'box', 'edge', 'degrees']);
-      check(['left', 'right'].includes(value.edge) && Number.isInteger(value.degrees) &&
+      fields(value, ['type', 'box', 'edge', 'degrees'], optional);
+      check(['left', 'right', 'top', 'bottom'].includes(value.edge) && Number.isInteger(value.degrees) &&
         value.degrees > 0 && value.degrees <= 135, 'Check the hinge on ' + target + '.');
       break;
     case 'slide':
-      fields(value, ['type', 'box', 'distance']);
+      fields(value, ['type', 'box', 'distance'], [...optional,'direction']);
+      if (Object.hasOwn(value,'direction')) check(['front','back','left','right','up','down'].includes(value.direction),
+        'Check the direction of the slide.');
       check(Number.isFinite(value.distance) && value.distance >= .001 && value.distance <= 100,
         'Check the slide on ' + target + '.');
       break;
     case 'light':
-      fields(value, ['type', 'box']);
+      fields(value, ['type', 'box'], optional);
       break;
     default:
       throw Error('Invalid furniture pack. Use hinge, slide or light.');

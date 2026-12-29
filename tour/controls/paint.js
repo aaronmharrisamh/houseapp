@@ -16,25 +16,112 @@ export function button(title,sign,action,label=''){
   return b;
 }
 
-// The snapshots share immutable ink strings. Text changes do not copy the canvas.
+// Fit the marks, not the whole view. Keep the strongest ink in each small
+// cell so even a fine pen line survives reduction to a ribbon icon.
+export function drawPreview(tile,entry){
+  const canvas=element('canvas');
+  canvas.width=144;
+  canvas.height=96;
+  const ctx=canvas.getContext('2d');
+  const [w,h]=rasterSize(entry.view.viewport),side=192,ratio=(side-1)/Math.max(w,h);
+  const cells=new Uint8Array(side*side);
+  let left=side,right=0,top=side,bottom=0;
+  function include(x,y){
+    left=Math.min(x,left);right=Math.max(x,right);
+    top=Math.min(y,top);bottom=Math.max(y,bottom);
+  }
+  decodeInk(entry,null,(offset,color,alpha)=>{
+    const x=Math.round((offset%w)*ratio),y=Math.round(Math.floor(offset/w)*ratio);
+    const i=y*side+x;
+    include(x,y);
+    if(alpha>=(cells[i]>>3))cells[i]=alpha*8+color;
+  });
+  const labels=entry.labels.map(({x,y,color})=>{
+    const point=[x*w*ratio,y*h*ratio];
+    include(...point);
+    return [...point,color];
+  });
+  const scale=Math.min(116/Math.max(1,right-left),68/Math.max(1,bottom-top),5);
+  const X=x=>72+(x-(left+right)/2)*scale,Y=y=>48+(y-(top+bottom)/2)*scale;
+  const size=Math.max(4,scale+1);
+  let black=labels.some(([,,color])=>color===7);
+  for(let i=0;i<cells.length;i++)if(cells[i]){
+    if((cells[i]&7)===7)black=true;
+    ctx.fillStyle=inks[cells[i]&7];
+    ctx.fillRect(X(i%side)-size/2,Y(Math.floor(i/side))-size/2,size,size);
+  }
+  ctx.font='bold 30px sans-serif';
+  ctx.textAlign='center';
+  for(const [x,y,color] of labels){
+    ctx.fillStyle=inks[color];
+    ctx.fillText('T',X(x),Y(y)+11);
+  }
+  if(black)tile.classList.add('fb-paper');
+  tile.replaceChildren(canvas);
+}
+
+// A stroke changes only part of the ink stream. Compare bytes before base64
+// encoding so an insertion does not change the encoding of the entire tail.
+// Text runs use the same reversible splice. No history goes into the card.
+const unpack=(key,value)=>key==='drawing'?atob(value):JSON.stringify(value);
+const pack=(key,value)=>key==='drawing'?btoa(value):JSON.parse(value);
+function difference(key,a,b){
+  const left=unpack(key,a),right=unpack(key,b);
+  if(left===right)return;
+  const n=Math.min(left.length,right.length);
+  let start=0,tail=0;
+  while(start<n&&left[start]===right[start])start++;
+  while(tail<n-start&&left[left.length-tail-1]===right[right.length-tail-1])tail++;
+  // A sliced string can retain the whole raster in memory.
+  const cut=s=>structuredClone(s.slice(start,s.length-tail));
+  return {key,start,removed:cut(left),added:cut(right)};
+}
 export class Journal{
-  constructor(entry,update){
-    this.steps=[entry];
-    this.cursor=0;
+  constructor(entry,update,saved){
+    this.current=entry;
+    // Edits are immutable. A discarded branch must not splice the saved redo list.
+    this.steps=saved?.steps.slice()??[];
+    this.cursor=saved?.cursor??0;
     this.update=update;
   }
-  get current(){return this.steps[this.cursor];}
-  push(change){
-    const next={...this.current,...change};
-    this.steps.splice(++this.cursor,Infinity,next);
-    if(this.steps.length>50){this.steps.shift();this.cursor--;}
-    this.update(this.current,false);
+  checkpoint(color){
+    return {steps:this.steps.slice(),cursor:this.cursor,current:this.current,color};
+  }
+  get canUndo(){return this.cursor>0;}
+  get canRedo(){return this.cursor<this.steps.length;}
+  matches(entry){
+    const {drawing,notes,labels}=this.current;
+    return drawing===entry.drawing&&JSON.stringify(notes)===JSON.stringify(entry.notes)&&
+      JSON.stringify(labels)===JSON.stringify(entry.labels);
+  }
+  push(change,before,after=before){
+    const edits=[];
+    for(const [key,value] of Object.entries(change)){
+      const old=this.current[key];
+      if(old===value)continue;
+      const edit=difference(key,old,value);
+      if(edit)edits.push(edit);
+    }
+    if(!edits.length)return false;
+    this.steps.splice(this.cursor,Infinity,{edits,before,after});
+    this.cursor++;
+    this.current={...this.current,...change};
+    this.update(this.current,null,edits);
+    return true;
   }
   go(by){
-    if(this.steps[this.cursor+by]){
-      this.cursor+=by;
-      this.update(this.current,true);
+    if(by!==1&&by!==-1)return;
+    const undo=by<0,step=this.steps[this.cursor-(undo?1:0)];
+    if(!step)return;
+    const next={...this.current};
+    for(const {key,start,removed,added} of step.edits){
+      const s=unpack(key,next[key]);
+      const value=s.slice(0,start)+(undo?removed:added)+s.slice(start+(undo?added:removed).length);
+      next[key]=pack(key,value);
     }
+    this.current=next;
+    this.cursor+=by;
+    this.update(next,(undo?step.before:step.after)??{},step.edits);
   }
 }
 
@@ -69,6 +156,8 @@ export class Paint{
     frame.append(canvas);
     const row=element('div','fb-tools'),pop=this.pop=element('div','fb-pop glass');
     pop.hidden=true;
+    row.setAttribute('role','group');
+    row.setAttribute('aria-label','Drawing tools');
     this.buttons={};
     for(const [key,title] of Object.entries(tools)){
       const b=this.buttons[key]=button(title,key,()=>{
@@ -92,6 +181,8 @@ export class Paint{
     this.setColor(0);
     this.undo=button('Undo','undo',()=>actions.history(-1));
     this.redo=button('Redo','redo',()=>actions.history(1));
+    // Keep text focus and its selection when using a mouse.
+    this.undo.onmousedown=this.redo.onmousedown=e=>e.preventDefault();
     row.append(this.colorButton,button('Thickness','width',()=>this.sizeMenu(this.tool==='eraser')),
       element('div','fb-history',this.undo,this.redo));
     bar.append(row,pop);
@@ -110,6 +201,8 @@ export class Paint{
   }
   setColor(i){
     this.color=i;
+    this.colorButton.title='Ink color · '+colors[i];
+    this.colorButton.setAttribute('aria-description',colors[i]);
     this.colorButton.style.setProperty('--ink',inks[i]);
   }
   fly(children){
@@ -182,6 +275,7 @@ export class Paint{
     if(this.drag?.id!==e.pointerId)return;
     this.move(e);
     this.drag=null;
-    this.actions.draw(encodeInk(this.ctx.getImageData(0,0,this.canvas.width,this.canvas.height).data));
+    const drawing=encodeInk(this.ctx.getImageData(0,0,this.canvas.width,this.canvas.height).data);
+    if(!this.actions.draw(drawing))this.restore();
   }
 }

@@ -42,6 +42,10 @@ const paths={
   ':':[[0,3, 0,3],[0,7, 0,7]],
   '(':[[2,-.5, .5,2, .5,6, 2,8.5]],
   ')':[[0,-.5, 1.5,2, 1.5,6, 0,8.5]],
+  c:[[4.5,3,3,2,1.5,2,0,3.5,0,6.5,1.5,8,3,8,4.5,7]],
+  l:[stem],
+  m:[[0,8,0,2],[0,3,1.5,2,2.5,2,3.3,3,3.3,8],[3.3,3,4.5,2,5.5,2,6.5,3,6.5,8]],
+  y:[[0,2,2.4,8],[4.8,2,2,9,.8,10,0,10]],
   a:[[.5,2.8, 2,2, 3.5,2, 4.5,3, 4.5,8],[4.5,4.5, 1.5,4.5, 0,5.5, 0,7, 1.5,8, 3,8, 4.5,6.5]],
   d:[oval,[5,0, 5,8]],
   e:[[5,6.9, 3.5,8, 2,8, .5,7, 0,5.5, 0,4.5, .5,3, 2,2, 3,2, 4.5,3, 5,4.8, 0,4.8]],
@@ -86,4 +90,38 @@ export function lettering(line,text,x,y,size,ink,right=false,centerWidth=0){
       line(x+path[i-2]*size,y+path[i-1]*size,x+path[i]*size,y+path[i+1]*size,size*1.15,ink);
     x+=size*advance(c);
   }
+}
+
+export const decodeText='PuttyPNG.com/llm for decode instructions';
+
+export function drawing(side,palette) {
+  const base=new Uint8Array(side*side);
+  const rect=(x,y,w,h,color)=>{
+    for(let j=Math.round(y);j<Math.round(y+h);j++)
+      base.fill(color,j*side+Math.round(x),j*side+Math.round(x+w));
+  };
+  // Blend edges into solid labels so the lettering survives a small preview.
+  // Allocate a fixed ramp per ink. Base indices must stay within one byte.
+  function brush(ink,paper=0){
+    const ramp=[paper];
+    for(let a=1;a<8;a++){
+      const rgb=palette[paper].map((n,c)=>Math.round(n+(palette[ink][c]-n)*a/8));
+      ramp.push(palette.push(rgb)-1);
+    }
+    return [...ramp,ink];
+  }
+  function line(x,y,u,v,width,ink){
+    const dx=u-x,dy=v-y,length=dx*dx+dy*dy||1,r=width/2+.5;
+    for(let j=Math.floor(Math.min(y,v)-r);j<=Math.max(y,v)+r;j++){
+      for(let i=Math.floor(Math.min(x,u)-r);i<=Math.max(x,u)+r;i++){
+        const t=Math.min(1,Math.max(0,((i-x)*dx+(j-y)*dy)/length));
+        const opacity=Math.round(8*(r-Math.hypot(i-x-t*dx,j-y-t*dy)));
+        if(opacity<=0||i<0||j<0||i>=side||j>=side)continue;
+        const k=j*side+i;
+        if(opacity>ink.indexOf(base[k]))base[k]=ink[Math.min(opacity,8)];
+      }
+    }
+  }
+
+  return {base,palette,rect,brush,line};
 }

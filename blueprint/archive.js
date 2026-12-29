@@ -1,19 +1,10 @@
 // Shared gzip data layer for the browser worker and the standalone Node tools.
 import {MAX_DATA} from '../v001/package.js';
 
-// Every PuttyPNG names the first viewer version that can open it. Change oldest
-// only when the viewer can no longer open the earlier cards. It then stops them all.
-export const cardVersion='0.7.5', oldest='0.7.4';
+// V0.8.0 is the first viewer with the current furniture actions.
+export const cardVersion='0.8.0', oldest=cardVersion;
 export class CardVersionError extends Error {}
-export const stamp=value=>({...value,cardVersion:hasTree(value)?cardVersion:oldest});
-
-// Only a tree recipe needs version 0.7.5. An earlier viewer would leave the tree out.
-function hasTree(value){
-  if(!value||typeof value!=='object')return false;
-  if(Array.isArray(value))return value.some(hasTree);
-  if(typeof value.species==='string')return true;
-  return Object.entries(value).some(([key,item])=>key!=='parts'&&key!=='shapes'&&key!=='assets'&&hasTree(item));
-}
+export const stamp=value=>({...value,cardVersion});
 
 // Remove the stamp, so the house or the pack is the same as before the export.
 // The Node tool sets older to recover the data of an earlier card.

@@ -18,14 +18,24 @@ export class History {
     if (save) { this.keep(now); this.tour.blueprintChanged?.(); }
   }
 
+  can(by) {
+    const next=this.at+by;
+    return !this.busy && next>=0 && next<this.list.length && !this.tour.mover.hold;
+  }
   async go(by) {
-    const next = this.at + by;
-    if (next < 0 || next >= this.list.length || this.tour.mover.hold && !this.tour.ui.pack.hand) return false;
-    this.at = next;
-    await this.show(JSON.parse(this.list[next]));
-    this.keep(this.list[next]);
-    this.tour.blueprintChanged?.();
-    return true;
+    if (!this.can(by)) return false;
+    const next=this.at+by;
+    this.busy=true;
+    try {
+      this.tour.effects?.clear();
+      await this.show(JSON.parse(this.list[next]));
+      this.at=next;
+      this.keep(this.list[next]);
+      this.tour.blueprintChanged?.();
+      return true;
+    } finally {
+      this.busy=false;
+    }
   }
   async restore(text) {
     const state = JSON.parse(text);
@@ -42,9 +52,12 @@ export class History {
     ui.pack.select(null);
     ui.choose(null);
     const removed = new Set(state.removed);
+    const installed = new Set([...list,...(slots ?? [])].map(s=>s?.kind));
+    for (const [index,piece] of (this.tour.packageFurniture ?? []).entries())
+      if (installed.has('installed-'+index)) editable(this.tour,piece);
     for (const piece of this.tour.packageFurniture ?? []) {
       const hidden = removed.has(piece.name);
-      if (hidden && !piece.kind.styles) editable(this.tour,piece);
+      if (hidden && (!piece.kind.styles || piece.placement)) editable(this.tour,piece);
       showOriginal(piece,!items.hidden,hidden);
     }
     await items.apply(list);

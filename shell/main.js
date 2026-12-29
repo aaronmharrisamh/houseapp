@@ -83,7 +83,7 @@ export async function start(entry) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 400);
 
   const quiet = options.has('tools'), calm = quiet || options.has('calm');
-  const furnishings = [[entry.key, locationLabel(entry.data)]];
+  const furnishings = [[entry.key, entry.data.blueprint?.title || locationLabel(entry.data)]];
   loading.stage('materials');
   await loading.paint();
   let furnished = true;
@@ -334,7 +334,7 @@ export async function start(entry) {
   tour.ui.mobile = new MobileControls(tour);
   // Populate the saved-view badge without delaying the walkthrough.
   tour.feedback.ready().catch(()=>{});
-  document.title = entry.data.name + " | Aaron's House Viewer";
+  document.title = entry.data.name + " | Aaron's House Viewer Alpha";
   tour.ui.furniture = furnished;
   tour.toolbox.sync();
   tour.history = new History(tour);

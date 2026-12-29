@@ -12,16 +12,32 @@ export function showOriginal(piece, show, removed) {
   for (const update of piece.drawn ?? []) update(piece);
 }
 
+// Action meshes store vertices in the original package coordinates.
+// Ignore their temporary pose when measuring a piece for an edit or copy.
+export function restingBounds(piece) {
+  const box=new THREE.Box3();
+  piece.group.updateWorldMatrix(true,true);
+  piece.group.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    const g=mesh.geometry;
+    if(!g.boundingBox)g.computeBoundingBox();
+    const part=g.boundingBox.clone();
+    if(!mesh.material.userData.furnitureAction)part.applyMatrix4(mesh.matrixWorld);
+    box.union(part);
+  });
+  return box;
+}
+
 export function editable(tour, piece) {
   const source = piece.source;
-  if (piece.kind.styles) return { kind:piece.kind.id, style:source.design.style,
+  if (piece.kind.styles && !piece.placement) return { kind:piece.kind.id, style:source.design.style,
     more:piece.more, at:source.at, turn:source.turn };
 
   // Older V001 files can group several pieces into a single world-space mesh.
   // Preserve that grouping and its footprints. Center it for slot previews.
   const id = 'installed-' + tour.packageFurniture.indexOf(piece);
   if (!kinds.has(id)) {
-    const world = new THREE.Box3().setFromObject(piece.group);
+    const world = restingBounds(piece);
     if (world.isEmpty()) return;
     const origin = world.getCenter(new THREE.Vector3());
     origin.y = world.min.y;
@@ -32,11 +48,13 @@ export function editable(tour, piece) {
     const meshes = [];
     piece.group.traverse(mesh => {
       if (!mesh.isMesh) return;
-      const g = mesh.geometry.clone().applyMatrix4(local.clone().multiply(mesh.matrixWorld));
+      const action=mesh.material.userData.furnitureAction;
+      const g = mesh.geometry.clone().applyMatrix4(action ? local : local.clone().multiply(mesh.matrixWorld));
       g.computeBoundingBox();
       for (const attr of ['uv','uv1']) if (!g.attributes[attr])
         g.setAttribute(attr, new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2).fill(-1),2));
-      meshes.push({geometry:g,material:mesh.material});
+      meshes.push({geometry:g,material:mesh.material,action:action && {...action,
+        p:{...action.p,at:action.p.at.map((n,i)=>n-at[i])}}});
     });
     const rel = ([x,y]) => [x-at[0], y-at[1]];
     const blocks = piece.blocks.map(b => ({ a:rel(b.a), b:rel(b.b), r:b.r, z0:b.z0-at[2], z1:b.z1-at[2] }));
@@ -63,7 +81,8 @@ export function editable(tour, piece) {
       }
       return group;
     };
-    kinds.set(id, { id, name:source.name, group:'Installed', on:'floor', styles:{Standard:{}}, at, packageGroup,
+    kinds.set(id, { id, name:source.label ?? source.name, group:piece.placement?.category ?? piece.kind.group,
+      placement:piece.placement, on:piece.placement?.mount ?? 'floor', styles:{Standard:{}}, at, packageGroup,
       localShape:{ key:id, meshes, box, blocks, lamps:[], solid:!!blocks.length } });
   }
   return {kind:id, style:'Standard', at:kinds.get(id).at, turn:0};

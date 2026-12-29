@@ -83,7 +83,7 @@ async function editor(source) {
   ]);
   if (guide.ok) installGuide(await guide.text());
   const version = document.querySelector('meta[name="app-version"]')?.content ?? 'development';
-  document.querySelector('.studio-version').textContent = 'Version ' + version;
+  document.querySelector('.studio-version').textContent = 'Version ' + version + ' Alpha';
   const viewer = document.getElementById('open-viewer');
   viewer.onclick = () => openViewer(viewer);
   await init(source??initial);
@@ -96,7 +96,7 @@ export async function startEditor() {
   const $=id=>document.getElementById(id);
   if (['house','example','quality','editor'].some(key=>params.has(key))) return editor();
   document.documentElement.dataset.screen='ai';
-  $('aiRelease').textContent='Version '+document.querySelector('meta[name="app-version"]').content;
+  $('aiRelease').textContent='Version '+document.querySelector('meta[name="app-version"]').content+' Alpha';
   setupChat((blob,name)=>{
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob); a.download=name; a.click();

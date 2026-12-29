@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { abs, fract, fwidth, max, mix, normalWorldGeometry, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
 import { EYE_ONLY } from '../navigation/marker.js';
 import { FOOT } from '../shared/kit.js';
-import { footprint } from '../navigation/dimensions.js';
+import { footprint, fiveFootMarks } from '../navigation/dimensions.js';
 
 function roomShape(room,x=0,y=0) {
   const ring = poly => poly.map(([u,v])=>new THREE.Vector2(u-x,v-y));
@@ -31,6 +31,17 @@ function floorMesh(room,floor) {
   ctx.strokeStyle = '#bbffffe6';
   ctx.stroke();
   ctx.shadowBlur = 0;
+  // Register both scales at the room corner. A dark outline keeps the
+  // five-foot lines legible on light tiles and against the minor grid.
+  ctx.beginPath();
+  for (const i of fiveFootMarks(w)) { ctx.moveTo(i,0); ctx.lineTo(i,h); }
+  for (const j of fiveFootMarks(h)) { ctx.moveTo(0,h-j); ctx.lineTo(w,h-j); }
+  ctx.strokeStyle='#523904cc';
+  ctx.lineWidth=.125;
+  ctx.stroke();
+  ctx.strokeStyle='#ffda64';
+  ctx.lineWidth=.081;
+  ctx.stroke();
   ctx.fillStyle = '#efffffbe';
   ctx.strokeStyle = '#00375288';
   ctx.lineWidth = .032;
@@ -105,6 +116,9 @@ export class FloorGrid {
     this.name = document.createElement('strong');
     this.area = document.createElement('b');
     this.lengths = document.createElement('small');
+    this.legend=document.createElement('small');
+    this.legend.className='grid-key';
+    this.legend.textContent='5 ft';
     this.card.append(this.sketch,this.name,this.area,this.lengths);
     document.body.append(this.card);
   }
@@ -126,6 +140,7 @@ export class FloorGrid {
     const floor = this.floor = footprint(room);
     this.name.textContent = room.name;
     this.area.textContent = +floor.area.toFixed(1)+' sq ft';
+    if(grid)this.area.append(this.legend);
     this.lengths.textContent = [size.width,size.depth,size.height].filter(Boolean).map(format).join(' × ');
     miniature(this.sketch,room,floor,size.height ?? 0);
     if (grid && floor.area>0) {

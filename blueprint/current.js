@@ -1,3 +1,4 @@
+import {materialize,stripInstances} from './furniture.js';
 import {addItems} from '../layout/items.js';
 import {validateHouse} from '../v001/package.js';
 import {stockCatalog} from './catalog.js';
@@ -34,6 +35,10 @@ export async function currentHouse(tour,entry){
   // A moved original now has a live replacement or a slot in the hotbar.
   const removed = new Set(tour.packageFurniture?.filter(p=>p.removed).map(p=>p.name));
   if(removed.size)data.groups=data.groups.filter(g=>!removed.has(g.name));
+  const pack=data.furnishings;
+  const changedPack=pack && (pack.placements.some(p=>removed.has('pack-'+p.id)) ||
+    tour.items?.list.some(item=>!item.preview && item.kind.placement));
+  if(changedPack)pack.placements=pack.placements.filter(p=>!removed.has('pack-'+p.id));
   if(tour.items?.list.some(i=>!i.preview)){
     const used=new Set(data.groups.map(g=>g.name));
     let next=0;
@@ -44,6 +49,14 @@ export async function currentHouse(tour,entry){
       const id='live-'+next++,stock=catalog.find(r=>r.id===spec.kind);
       if(items[i].kind?.packageGroup){
         const group=items[i].kind.packageGroup(items[i]);
+        const original=items[i].kind.placement;
+        if(original){
+          let key=original.id;
+          while(used.has('pack-'+key))key='copy-'+next++;
+          pack.placements.push({...original,id:key,at:group.at,turn:group.turn});
+          used.add('pack-'+key);
+          continue;
+        }
         if(used.has(group.name))group.name=id;
         used.add(group.name);
         data.groups.push(group);
@@ -67,7 +80,8 @@ export async function currentHouse(tour,entry){
       if(value)r[key]=tour.rooms.exportFinish(value,data.model.palette??={});
     }
   }
-  if(data.studio && (removed.size || data.groups.length!==entry.data.groups.length ||
+  if(data.studio && (changedPack || removed.size || data.groups.length!==entry.data.groups.length ||
     JSON.stringify(data.model)!==JSON.stringify(entry.data.model)))delete data.studio;
+  if(changedPack) return materialize(stripInstances(data));
   return validateHouse(data);
 }

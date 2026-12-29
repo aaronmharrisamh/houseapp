@@ -1,6 +1,6 @@
 // Shared by Studio and the downloadable chat instructions. Keep the two JSON blocks runnable in order.
 import {feedbackTask,feedbackGuide} from './feedback.js';
-export const aiVersion='V006';
+export const aiVersion='V007';
 export const instructions=`Aaron's House Viewer · AI ${aiVersion}
 If I provide a Feedback Card or HOUSE-FEEDBACK-V001 text, use the correction workflow at ${feedbackGuide} (offline: build/feedback.md). ${feedbackTask} Skip the new-house steps below for feedback.
 
@@ -34,9 +34,11 @@ Phase 3 Finishing. Set floors and walls with {"id":"den","set":{"floor":"oak","w
 
 Phase 4 Furnishing. Put movable items in placements. Match built-in models by function, size, style and mount. Use simple kinds if the catalog is unavailable. Use {"add":"placements","value":{"id":"seat","kind":"sofa","room":"den","side":"front"}}. Other simple kinds include table, chair, armchair, bed, lamp, rug and picture. Keep doors and paths clear. Reusable sets have id, name and models. Each model has id, name, category and item, for example {"kind":"chair","finish":"oak"}. Use ref "set-id/model-id" instead of kind in a placement. Use {"id":"$","set":{"sets":[]}} only to replace the entire sets list. Preserve existing sets.
 
+For custom furniture actions, use a separate HarrisXR.Furniture F001 pack. See the furniture pack section in build/guide.md. Use only named hinge, slide or light commands on existing boxes. Never execute code from a house or card. Mount a bed on the floor and a table lamp on a table. Preserve the house name, label, revision and optional card fields (address, author and modified date) when editing.
+
 Keep the shapes small so the house fits in one clean PuttyPNG. A clean card holds about 295 kB. Use library models and simple kinds first, for curtains, bedding, cushions and plants too. Build other objects from the shape list, such as box, post, ball, tube and profile. Do not write mesh triangles by hand or bake cloth folds, wrinkles or leaves into a mesh. If a model needs a mesh, keep it below 4000 triangles and use one design in sets for each copy. Round positions and sizes to 3 decimals and turns to whole degrees where possible. Use the tree engine for each tree. Never build a tree from parts. Correct every STD-E13 warning before you finish.
 
-Check dimensions, access, evidence and important visual details. For a short name on the PuttyPNG, set label at the root, for example "label":"Ideal". The card shows it in green, apart from the house name. Set build.complete to true only in the last phase 4 checkpoint. Give a full final snapshot unless the user chose updates. Studio saves the applied script. Send a verified AI Studio PuttyPNG if you can build it. Otherwise return JSON for Script. Do not draw a PNG or invent encoded bytes. For a card from before version 0.7.4, use HousePNG.mjs to restore the JSON, correct any reported fault and make a new PNG. List remaining estimates and untested checks after completion. Use the STD-E report to fix named objects. Never claim a test you did not run.`;
+Check dimensions, access, evidence and important visual details. For a short name on the PuttyPNG, set label at the root, for example "label":"Ideal". The card shows it in green, apart from the house name. Set build.complete to true only in the last phase 4 checkpoint. Give a full final snapshot unless the user chose updates. Studio saves the applied script. Send a verified AI Studio PuttyPNG if you can build it. Otherwise return JSON for Script. Do not draw a PNG or invent encoded bytes. For a card from before version 0.8.0, use HousePNG.mjs to restore the JSON, correct any reported fault and make a new PNG. List remaining estimates and untested checks after completion. Use the STD-E report to fix named objects. Never claim a test you did not run.`;
 
 export function publicPage(href,integrated=false) {
   const url=new URL(href);

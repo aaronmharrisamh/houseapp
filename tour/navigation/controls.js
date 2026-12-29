@@ -17,8 +17,8 @@ const RAD = Math.PI / 180, calm = matchMedia('(prefers-reduced-motion: reduce)')
 const LOOK_KEY = 'houseapp-controls';
 const DEFAULT_LOOK = {
   desktop: { invertX: false, invertY: false, portrait: 1.4, landscape: 1.2 },
-  mobile: { invertX: true, invertY: false, portrait: 1.4, landscape: 1.2 },
-  sticks: { swapSticks: false, invertStickY: false, analog: false, moveSensitivity: 1, lookSensitivity: 1, stickSize: 100 }
+  mobile: { invertX: true, invertY: true, portrait: 1.4, landscape: 1.2 },
+  sticks: { swapSticks: false, invertStickY: false, analog: false, moveSensitivity: 1, lookSensitivity: 1, tightness: 1, stickSize: 100 }
 };
 
 function savedLook() {
@@ -110,7 +110,8 @@ export class Controls {
       if (this.locked) return;
       this.onUser?.();
       this.keys.add(e.code);
-      this.stopWalk();
+      if (e.code in KEYS) this.stopWalk();
+      else this.steer = false;
       this.onInput?.();
     });
     addEventListener('keyup', e => { this.fast = e.shiftKey; if (this.keys.delete(e.code)) this.onInput?.(); });
@@ -140,6 +141,7 @@ export class Controls {
       this.onUser?.();
       this.stopWalk();
     }
+    if (side || ahead) this.padMotion = true;
     this.pad = [side, ahead];
     this.onInput?.();
   }
@@ -177,7 +179,10 @@ export class Controls {
 
   press(e) {
     if (this.locked || this.button !== undefined && this.button !== null) return;
-    if (this.pendingWalk) { this.onUser?.(); this.stopWalk(); }
+    // A press may be a look drag or a door tap. Wait for the gesture
+    // before replacing an active or pending walk.
+    this.pressedDoor = e.button === 0 && (this.path || this.pendingWalk) ?
+      this.pick(e, { glass:true })?.door : null;
     this.canvas.focus({ preventScroll: true });
     this.track(e);
     if (e.button > 2) return;
@@ -227,13 +232,16 @@ export class Controls {
     this.turnBy(dx * turn, -dy * turn);
     this.trail.push([performance.now(), dx * turn, -dy * turn]);
     if (this.trail.length > 12) this.trail.shift();
-    if (this.far > STILL) { this.onUser?.(); this.steer = false; }         // a person can look around during a walk
+    if (this.far > STILL || (this.mouseLocked && (dx || dy))) { this.onUser?.(); this.steer = false; }         // a person can look around during a walk
   }
   // Only manual camera input comes through here. Walking, tours and furniture
   // use world directions, independent of how a visitor prefers to look.
-  turnBy(yaw, pitch, device = this.pointerDevice, invertY = this.lookSettings[device].invertY) {
-    const { invertX, portrait, landscape } = this.lookSettings[device];
-    this.yaw += (invertX ? -yaw : yaw) * (this.shape > 1 ? landscape : portrait);
+  turnBy(yaw, pitch, device = this.pointerDevice) {
+    const stick = device === 'sticks';
+    const camera = this.lookSettings[stick ? 'mobile' : device];
+    const invertY = stick ? this.lookSettings.sticks.invertStickY : camera.invertY;
+    // A swipe pulls the scene. A stick points the camera.
+    this.yaw += (!stick && camera.invertX ? -yaw : yaw) * (this.shape > 1 ? camera.landscape : camera.portrait);
     this.pitch = THREE.MathUtils.clamp(this.pitch + (invertY ? -pitch : pitch), -85, 85);
   }
 
@@ -244,7 +252,7 @@ export class Controls {
     this.button = null;
     this.grab = this.held = null;
     if (grab?.started) grab.drop(e);
-    else if (still && button === 0) this.onClick?.(e, grab);
+    else if (still && button === 0) this.onClick?.(e, grab, this.pressedDoor);
     else if (still && button === 1) this.goBelow(e);
     else if (still && button === 2) this.onMenu?.(e);
     else if (button !== 1 && !this.mouseLocked && !calm.matches && !this.dream) {
@@ -331,7 +339,7 @@ export class Controls {
     this.onUser?.();
     if (!await this.walkTo(place) || !this.path) return false;
     this.goal = place;
-    this.steer = this.path.length > 1;           // a straight walk keeps the view, and a walk around corners turns it
+    this.steer &&= this.path.length > 1;           // a straight walk keeps the view, and a walk around corners turns it
     return true;
   }
 
@@ -371,6 +379,8 @@ export class Controls {
   // Without a pace, a long walk is faster than a short one.
   async walkTo(place, pace = null) {
     this.stopWalk();
+    // A manual turn while the route worker runs also cancels auto-steering.
+    this.steer = !this.lookPad.some(Boolean) && !this.keys.has('ArrowLeft') && !this.keys.has('ArrowRight');
     const start = performance.now();
     const w = this.walker, { x, y, z, ghost, routeRevision } = w, from = [x,y,z];
     let path, kind = 'direct', mainMs;
@@ -397,7 +407,6 @@ export class Controls {
       this.ramp = Math.max(0.24, this.pace / 7);
       this.elapsed = this.slow = 0;
       this.initialSpeed = Math.hypot(...this.speed);
-      this.steer = true;
     }
     return !!path;
   }
@@ -442,13 +451,14 @@ export class Controls {
     // Stick deflection sets a rate, so a held thumb keeps turning between events.
     const [right, up] = this.lookPad;
     if (right || up) {
-      const { lookSensitivity, invertStickY } = this.lookSettings.sticks;
+      const { lookSensitivity } = this.lookSettings.sticks;
       const rate = seconds * lookSensitivity / this.zoom;
-      this.turnBy(right * 90 * rate, up * 72 * rate, 'mobile', invertStickY);
+      this.turnBy(right * 90 * rate, up * 72 * rate, 'sticks');
     }
     if (this.keys.has('ArrowLeft')) this.yaw -= 90 * seconds;
     if (this.keys.has('ArrowRight')) this.yaw += 90 * seconds;
     let [side, ahead] = this.pad;
+    side *= .86;
     for (const key of this.keys) if (key in KEYS) { side += KEYS[key][0]; ahead += KEYS[key][1]; }
 
     const a = this.yaw * RAD, factor = this.ability * (1 - 0.48 * walker.duck / CROUCH), top = (this.fast ? FAST : WALK) * factor;
@@ -483,13 +493,19 @@ export class Controls {
       }
     }
     if (this.path && !this.path.length) { this.stopWalk(); this.speed = [0, 0]; this.onArrive?.(); }
-    const ease = onPath ? 1 : 1 - Math.exp(-seconds * 12);
+    // Stick response is time based. Stop faster than we accelerate, without
+    // changing the keyboard response or the braking curve of a planned walk.
+    const movingPad = this.pad[0] || this.pad[1];
+    if (onPath || (!movingPad && (side || ahead))) this.padMotion = false;
+    const response = this.padMotion ? (movingPad ? 38 : 64) * this.lookSettings.sticks.tightness : 12;
+    const ease = onPath ? 1 : 1 - Math.exp(-seconds * response);
     this.speed = this.speed.map((v, i) => v + (want[i] - v) * ease);
     if (Math.hypot(...this.speed) > 0.02) {
       const moved = walker.move(this.speed[0] * seconds, this.speed[1] * seconds);
       // A route that cannot continue ends, so that the person does not push against a wall.
       if (this.path?.length) { this.slow = moved < 0.2 * seconds ? (this.slow ?? 0) + seconds : 0; if (this.slow > 1) this.stopWalk(); }
     }
+    if (!movingPad && Math.hypot(...this.speed) <= .02) this.padMotion = false;
     this.travel.step(seconds, this);
     // The eye follows the steps smoothly.
     this.stance(seconds);

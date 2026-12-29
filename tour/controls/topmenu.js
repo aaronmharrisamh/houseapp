@@ -10,8 +10,8 @@ const make = (tag, props = {}, ...children) => { const e = Object.assign(documen
 const NEAR = 24, FAR = 44;             // pixels around the capsule: the menu opens nearer than NEAR and closes farther than FAR
 
 // One line of a menu. on is true or false for a choice, and list is for a menu at the side.
-export function menuLine({ name, act, keys, on, list, sign, danger }) {
-  const b = make('button', { type: 'button', className: danger ? 'item danger' : 'item', onclick: act ?? null }, on ? icon('check') : sign ? icon(sign) : make('i'), make('span', { textContent: name }), list ? make('kbd', {}, icon('right')) : make('kbd', { textContent: keys ?? '' }));
+export function menuLine({ name, act, keys, on, list, sign, danger, disabled=false }) {
+  const b = make('button', { type: 'button', disabled, className: danger ? 'item danger' : 'item', onclick: act ?? null }, on ? icon('check') : sign ? icon(sign) : make('i'), make('span', { textContent: name }), list ? make('kbd', {}, icon('right')) : make('kbd', { textContent: keys ?? '' }));
   b.setAttribute('role', on === undefined ? 'menuitem' : 'menuitemcheckbox');
   if (on !== undefined) b.setAttribute('aria-checked', on);
   if (list) b.setAttribute('aria-haspopup', 'menu');
@@ -28,10 +28,19 @@ export class TopMenu {
     ];
     // Each menu gives its lines when it opens, from the interface at that moment. null is a thin line between two groups.
     this.goHome = () => location.assign(visitURL('?'));
+    const details = { name: 'Edit house details', sign: 'pen', act: () => tour.editDetails() };
+    this.quick = ui => [
+      { name: 'Main menu', sign: 'house', act: this.goHome },
+      { name: soundOn() ? 'Sound on' : 'Sound off', sign: soundOn() ? 'speaker' : 'muted', act: ui.corner.toggleSound },
+      details
+    ];
     this.menus = [
-      ['File', () => [
-        { name: 'Home', act: this.goHome },
-        { name: 'Houses', act: () => tour.library.open() },
+      ['File', ui => [
+        ...(ui.mobile?.active ? [] : [...this.quick(ui), null]),
+        { name: 'Houses', sign: 'folder', act: () => tour.library.open() },
+        { name: 'Open a file', act: () => this.file.click(), keys: 'Ctrl O' },
+        { name: 'Save to a file', sign: 'save', act: () => tour.saveFile(), keys: 'Ctrl S' },
+        null,
         { name: 'Open in AI Studio', act: () => {
           if (tour.library.key.startsWith('temporary-')) {
             tour.ui.message('This visit is temporary. Save the house file, then open it in AI Studio.');
@@ -41,37 +50,34 @@ export class TopMenu {
           url.searchParams.set('house', tour.library.key);
           location.assign(url);
         } },
+      ]],
+      ['Edit', ui => [
+        { name: 'Undo', sign: 'undo', disabled: !tour.history.can(-1), act: () => tour.undo(-1), keys: 'Ctrl Z' },
+        { name: 'Redo', sign: 'redo', disabled: !tour.history.can(1), act: () => tour.undo(1), keys: 'Ctrl Y' },
         null,
-        { name: 'Save to a file', act: () => tour.saveFile(), keys: 'Ctrl S' }, { name: 'Open a file', act: () => this.file.click(), keys: 'Ctrl O' },
-        null,
-        { name: 'Undo', act: () => tour.undo(-1), keys: 'Ctrl Z' }, { name: 'Redo', act: () => tour.undo(1), keys: 'Ctrl Y' },
+        { name: 'Paste blueprint', sign: 'paste', act: () => tour.pasteBlueprint() },
+        { name: 'Inventory', sign: 'sofa', act: () => ui.pack.toggle(), keys: 'I' },
+        { name: 'Measure', sign: 'ruler', act: () => tour.toolbox.select(ui.measuring ? 'walk' : 'measure'), keys: 'M' }
       ]],
       ['View', ui => [
-        { name: 'Inventory', act: () => ui.pack.toggle(), keys: 'I' }, { name: 'Measure', act: () => tour.toolbox.select(ui.measuring ? 'walk' : 'measure'), keys: 'M' },
-        { name: 'Take a photo', act: () => ui.album.take(), keys: 'K' }, ...(tour.photos ? [{ name: 'Listing photo', act: () => (ui.photo ? ui.closePhoto() : ui.openPhoto()), keys: 'L' }] : []),
-        null,
-        { name: 'Furniture', act: () => ui.setFurniture(!ui.furniture), on: ui.furniture, keys: 'H' },
         { name: 'Floor plan', act: () => this.togglePlan(), on: !this.plan.hidden, keys: 'P' },
-        ...(ui.mobile?.active ? [] : [
-          { name: 'Your photos', act: () => ui.album.setShown(!ui.album.visible), on: ui.album.visible },
-          { name: 'Controls at the bottom', act: () => ui.guide.show(!ui.guide.shown), on: ui.guide.shown }
+        { name: 'Furniture', act: () => ui.setFurniture(!ui.furniture), on: ui.furniture, keys: 'H' },
+        { name: 'Reset field of view', act: () => tour.controls.normalView(), keys: '0' },
+        ...(ui.mobile?.active ? ui.mobile.rotationItems() : [
+          { name: 'Mouse look', act: () => tour.controls.lock(true), keys: 'F' },
+          { name: 'Control hints', act: () => ui.guide.show(!ui.guide.shown), on: ui.guide.shown }
         ]),
         null,
-        ...display(),
-        { name: 'FPS profiler', act: () => tour.profiler.toggle(), on: tour.profiler.open, keys: 'F8' },
-        { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() },
-        { name: 'Automatic doors', act: () => {
-          tour.doors.setAutomatic(!tour.doors.automatic);
-          ui.toasts.show(tour.doors.automatic ? 'Automatic doors on' : 'Automatic doors off', { key: 'doors' });
-        }, on: tour.doors.automatic },
-        null,
-        { name: 'Normal field of view', act: () => tour.controls.normalView(), keys: '0' },
-        ...(!ui.mobile?.active ? [{ name: 'Mouse look', act: () => tour.controls.lock(true), keys: 'F' }] : []),
+        { name: 'Take a photo', sign: 'polaroid', act: () => ui.album.take(), keys: 'K' },
+        { name: 'Your photos', act: () => ui.mobile?.active ? ui.mobile.photos() : ui.album.setShown(!ui.album.visible) },
+        ...(tour.photos ? [{ name: 'Listing photo', act: () => ui.photo ? ui.closePhoto() : ui.openPhoto(), keys: 'L' }] : []),
         ...(document.fullscreenEnabled || isFull() ? [{ name: 'Full screen', act: () => setFull(), on: isFull(), keys: 'F11' }] : []),
       ]],
-      ['Gameplay', ui => [
-        { name: 'Furniture collisions', act: () => ui.toggleGhost(), on: !tour.walker.ghost },
-        { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() },
+      ['Tour', ui => [
+        { name: 'Start the guided tour', act: () => ui.startTour(0) },
+        { name: 'Start from here', act: () => ui.startTour(ui.nearestStop()) }, ...(ui.touring ? [{ name: 'End the tour', act: () => ui.endTour(), keys: 'Esc' }] : []),
+        ...(ui.mobile?.active ? [ui.mobile.restartItem()] : []),
+        null,
         { name: 'Jump scares', act: () => tour.scare.set(!tour.scare.on), on: tour.scare.on },
         ...(tour.scare.on ? [
           { name: 'Jump scare mode', list: one([['first', 'First Time'], ['random', 'Not Always There']],
@@ -79,13 +85,21 @@ export class TopMenu {
           { name: 'New door search', act: () => tour.scare.newSearch(), sign: 'door' }
         ] : []),
       ]],
-      ['Tour', ui => [{ name: 'Start the guided tour', act: () => ui.startTour(0) }, { name: 'Start from here', act: () => ui.startTour(ui.nearestStop()) }, ...(ui.touring ? [{ name: 'End the tour', act: () => ui.endTour(), keys: 'Esc' }] : [])]],
       ['Settings', ui => [
         { name: 'Controls', sign: 'settings', act: e => this.showControls(e?.pointerType) },
-        null, ...display(),
-        { name: 'Sound', act: ui.corner.toggleSound, on: soundOn() }
+        ...display(),
+        null,
+        { name: 'Automatic doors', act: () => {
+          tour.doors.setAutomatic(!tour.doors.automatic);
+          ui.toasts.show(tour.doors.automatic ? 'Automatic doors on' : 'Automatic doors off', { key: 'doors' });
+        }, on: tour.doors.automatic },
+        { name: 'Furniture collisions', act: () => ui.toggleGhost(), on: !tour.walker.ghost }
       ]],
-      ['Help', ui => [{ name: 'Controls', act: () => ui.welcome() }, { name: 'About', act: () => this.about() }]],
+      ['Help', ui => [
+        ui.mobile?.active ? ui.mobile.touchTips() : { name: 'How to play', act: () => ui.welcome() },
+        { name: 'FPS profiler', act: () => tour.profiler.toggle(), on: tour.profiler.open, keys: 'F8' },
+        { name: 'About', act: () => this.about() }
+      ]]
     ];
     this.settings = document.getElementById('control-settings');
     for (const button of this.settings.querySelectorAll('[data-profile]')) {
@@ -105,7 +119,7 @@ export class TopMenu {
     this.file = make('input', { type: 'file', accept: '.json,.glb', hidden: true, onchange: async () => { for (const f of this.file.files) await tour.openFile(f); this.file.value = ''; } });
     this.title = make('span');
     // A click on the capsule is for a finger. A mouse has the menu open before it is there.
-    this.face = make('button', { type: 'button', className: 'face', title: 'Menu (F10)', onclick: () => (this.open ? this.openList(0) : this.down(true)) }, icon('house'), this.title, icon('down'));
+    this.face = make('button', { type: 'button', className: 'face', title: 'Menu (F10)', onclick: () => (this.open ? this.openList(0) : this.down(true)) }, icon('house'), this.title, make('small',{className:'alpha-tag',textContent:'Alpha'}), icon('down'));
     this.heads = this.menus.map(([name], i) => {
       const b = make('button', { type: 'button', className: 'head', textContent: name, onclick: () => (this.at === i ? this.closeList() : this.openList(i)) });
       b.setAttribute('aria-haspopup', 'menu');
@@ -221,9 +235,9 @@ export class TopMenu {
       return;
     }
     const mobile = this.controlGroup === 'mobile';
-    this.settings.querySelector('[data-direction]').textContent = mobile ? 'Touch and look stick' : 'Mouse and trackpad';
+    this.settings.querySelector('[data-direction]').textContent = mobile ? 'Swipe direction' : 'Mouse and trackpad';
     this.settings.querySelector('[data-horizontal]').textContent =
-      (mobile ? 'Swipe or push right' : 'Move right') + (settings.invertX ? ' to look left' : ' to look right');
+      (mobile ? 'Swipe right' : 'Move right') + (settings.invertX ? ' to look left' : ' to look right');
     this.settings.querySelector('[data-vertical]').textContent =
       (mobile ? 'Swipe up' : 'Move up') + (settings.invertY ? ' to look down' : ' to look up');
   }
@@ -237,7 +251,7 @@ export class TopMenu {
   }
   about() {
     const api = this.tour.renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
-    this.tour.ui.toasts.show(`Aaron's House Viewer v${this.tour.version} · ${api}. Scans and models by Poly Haven and ambientCG (CC0).`, { duration: 9000 });
+    this.tour.ui.toasts.show(`Aaron's House Viewer v${this.tour.version} Alpha · ${api}. Scans and models by Poly Haven and ambientCG (CC0).`, { duration: 9000 });
   }
 
   key(e) {

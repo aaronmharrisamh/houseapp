@@ -25,7 +25,8 @@ export class FloorPlan {
       parent.append(b);
       return b;
     };
-    const jump=room=>{this.held=null;onRoom(room);};
+    const jump=room=>{this.held=null;return onRoom(room);};
+    this.jump = jump;
     const modes=document.createElement('div');
     modes.className='segments map-modes';
     modes.setAttribute('role','group');
@@ -94,16 +95,21 @@ export class FloorPlan {
     }
   }
 
-  // Reuse the level drawing without its room links. A tap anywhere on
-  // this copy folds it away without moving the visitor.
-  miniMap(button) {
-    this.mini = button;
-    this.miniLevel = null;
-    if (button) this.updateMini();
+  // The phone preview can browse floors without pinning the full plan.
+  miniMap(drawing,onLevel) {
+    this.mini = drawing;
+    this.onMiniLevel = onLevel;
+    this.miniLevel = this.previewLevel = null;
+    this.updateMini();
+  }
+
+  previewMini(level) {
+    this.previewLevel = level;
+    this.updateMini();
   }
 
   updateMini() {
-    const level = this.current;
+    const level = this.previewLevel ?? this.current;
     if (!level || !this.mini) return;
     const {svg,person} = this.maps.get(level.id);
     if (level !== this.miniLevel) {
@@ -113,8 +119,20 @@ export class FloorPlan {
       this.miniLevel = level;
       this.miniMarker = map.querySelector('.person');
       this.miniRooms = map.querySelectorAll('.room, .closed');
+      map.setAttribute('role','group');
+      this.miniRooms.forEach((shape,i) => {
+        const room = level.rooms[i];
+        if (room.closed) return;
+        shape.setAttribute('role','button');
+        shape.setAttribute('tabindex','0');
+        shape.setAttribute('aria-label','Go to '+room.name);
+        shape.dataset.roomIndex = i;
+      });
       this.miniRoom = null;
+      this.onMiniLevel?.(level);
     }
+    this.miniMarker.toggleAttribute('hidden',level !== this.current);
+    if (level !== this.current) return;
     this.miniMarker.setAttribute('transform',person.getAttribute('transform'));
     if (this.miniRoom !== this.room) {
       this.miniRoom = this.room;
@@ -139,6 +157,7 @@ export class FloorPlan {
   // yaw is in degrees: 0 looks to the back of the house, 90 looks to the right.
   update(x, y, z, yaw) {
     const {level,room}=locateFloor(this.house,this.stairs,x,y,z,this.current);
+    if (level !== this.current) this.previewLevel = null;
     this.current=level;
     this.position={x,y,z,yaw};
     if (!this.held) this.show(level);
