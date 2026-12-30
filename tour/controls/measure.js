@@ -1,3 +1,4 @@
+import {draggableRibbon} from './buttons.js';
 import { Matrix4, Vector4 } from 'three';
 import { FloorGrid } from './floor-grid.js';
 import { dimensions } from '../navigation/dimensions.js';
@@ -42,6 +43,7 @@ export class Measurements {
     this.ui = ui;
     this.tour = ui.tour;
     this.bar = document.querySelector('[data-ui=measure-bar]');
+    this.resetRibbon=draggableRibbon(this.bar,'measurement');
     this.layer = document.querySelector('[data-ui=lines]');
     this.captions = node('g');
     this.center=node('circle',{'data-span':'room',r:5.5,hidden:''});
@@ -90,6 +92,7 @@ export class Measurements {
 
   sync() {
     const {ui} = this;
+    if (this.bar.hidden && ui.measuring) this.resetRibbon();
     this.bar.hidden = !ui.measuring;
     ui.toasts.active.get('measure')?.close();
     this.layer.toggleAttribute('hidden',!ui.measuring);

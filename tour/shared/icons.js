@@ -6,8 +6,14 @@ const FILL = ' class="fill"', SOFT = ' class="soft"';
 
 const SHAPES = {
   moveStick: p('M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4'),
-  lookStick: p('M2 12Q12-3 22 12Q12 27 2 12Z') + c(12,12,3.5),
-  foldStick: p('M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6'),
+  chair: r(6,3,12,9,3)+r(4,12,16,4,2)+p('M6 16v5m12-5v5'),
+  cabinet: r(4,3,16,17,2)+p('M4 11h16M10 7h4m-4 8h4'),
+  bed: p('M3 6v14M3 16h18v4m0-4v-4a3 3 0 0 0-3-3h-6v7')+c(7.5,11,2),
+  table: r(2,7,20,4,1.5)+p('M5 11v9m14-9v9'),
+  lamp: p('M7 3h10l4 10H3zM12 13v8m-4 0h8m2-8v3'),
+  plant: p('M12 15C12 5 21 4 21 4S21 13 12 13C4 13 3 6 3 6S12 6 12 13M6 15h12l-2 6H8z'),
+  trinkets: c(17,16,4) + p('M3 11h8v9H3zM12 3l4 6H8z'),
+  lookStick: c(12,12,9.5) + c(12,10,5) + p('M8 15q4 5 8 0'),
   yawLeft: p('M20 16Q19 6 4 10m4-5-4 5 5 4'),
   yawRight: p('M4 16Q5 6 20 10m-4-5 4 5-5 4'),
   feedback: p('M6 3h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-7l-5 4v-4a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z') +

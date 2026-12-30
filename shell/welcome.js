@@ -65,6 +65,8 @@ function pasteMenu(home, on, action) {
 }
 
 function footer(home, on) {
+  const terms = home.querySelector('.home-terms');
+  on(home.querySelector('.home-info'), 'click', () => terms.showModal());
   const area = home.querySelector('.home-share');
   const button = area.querySelector('button'), link = area.querySelector('input'), status = area.querySelector('[role=status]');
   const updated = home.querySelector('[data-updated]');

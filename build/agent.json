@@ -2,7 +2,7 @@
   "name": "AI Studio",
   "contract": 1,
   "aiVersion": "V007",
-  "releaseDate": "2026-12-29",
+  "releaseDate": "2026-12-30",
   "first": "start.md",
   "procedure": "procedure.md",
   "phases": [
@@ -118,6 +118,6 @@
     "node Preview.mjs home.house.gz review.png --inspect"
   ],
   "output": "AI Studio PuttyPNG when possible. Otherwise return plain JSON for Script. Optional compiled viewer export in V001 gzip. Use fresh output paths. Never include source photos.",
-  "softwareVersion": "0.8.3",
-  "workspace": "./AaronsHouseViewer-0.8.3-AI-V007-2026-12-29.zip"
+  "softwareVersion": "0.8.4",
+  "workspace": "./AaronsHouseViewer-0.8.4-AI-V007-2026-12-30.zip"
 }

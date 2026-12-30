@@ -10,6 +10,10 @@ html[data-mobile] {
   --radius: clamp(158px, 41vmin, 178px);
   -webkit-tap-highlight-color: transparent;
 }
+[data-mobile] :is(#corner,#hamburger,#mini-map) { transition:opacity .18s var(--ease); }
+@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
+  [data-mobile][data-view-motion]:not([data-scare]) :is(#corner,#hamburger,#mini-map):not(:active,:focus-within) { opacity:.75; }
+}
 [data-mobile] #view { height: 100dvh; }
 html:not([data-mobile]) #card .touch-help, [data-mobile] #card .desktop-help { display: none; }
 [data-mobile] :is(#side, #menu, #guide, #album),
@@ -102,7 +106,7 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
   color:var(--text); background:var(--glass);
 }
 .stick-toggle::before {
-  content:""; position:absolute; inset:6px; border-radius:50%; background:var(--deep);
+  content:""; position:absolute; inset:6px; border-radius:50%; background:var(--raise);
   border:1px solid var(--shine); box-shadow:0 2px 5px #0003,inset 0 1px 2px var(--shine);
 }
 .stick-toggle .icon { position:relative; width:23px; height:23px; stroke-width:1.9; }
@@ -114,13 +118,23 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
   width:40px; height:40px; background:none; border:none; box-shadow:none; backdrop-filter:none;
   bottom:calc(var(--safe-bottom) + var(--pad) - 32px);
 }
-.stick-toggle[aria-expanded=true]::before { inset:5px; background:var(--glass); }
-.stick-toggle[aria-expanded=true] .icon { width:16px; height:16px; }
-@media (prefers-reduced-motion:no-preference) {
-  #move-pad, #look-pad { animation:stick-open .29s var(--spring); }
-  .stick-toggle .icon { animation:thumb-in .2s var(--ease); }
+.stick-toggle[aria-expanded=true]::before, #mini-map.open #mini-plan::before {
+  content:""; position:absolute; inset:6px; border-radius:50%; background:#076ad6;
+  border:1px solid #ffffff70; box-shadow:0 2px 5px #00183d35;
 }
-@keyframes stick-open { from { opacity:0; scale:.42; translate:0 24%; } }
+.stick-toggle[aria-expanded=true] .icon, #mini-map.open #mini-plan .icon {
+  position:relative; width:19px; height:19px; stroke-width:2.5; color:white;
+}
+/* The input disc stays at its final size throughout the animation. */
+@media (prefers-reduced-motion:no-preference) {
+  #move-pad, #look-pad { animation:disc-in .16s ease-out; }
+  #move-pad button, #mobile-controls .thumb, .stick-toggle::before, .stick-toggle .icon {
+    animation:grip-in .22s var(--spring);
+  }
+  .stick-toggle[aria-expanded=false] { animation:disc-in .16s ease-out; }
+}
+@keyframes disc-in { from { opacity:.78; box-shadow:0 0 0 3px var(--shine); } }
+@keyframes grip-in { from { opacity:.76; scale:.76; } }
 /* The discs capture independently. Put the thumbs on the same horizontal line. */
 #move-pad.glass, #look-pad.glass {
   position: absolute; bottom: var(--safe-bottom); width: var(--pad); height: var(--pad);
@@ -138,14 +152,30 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 #move-pad > .right, #look-pad > .yawRight { grid-area: 2 / 3; }
 #move-pad > .down, #look-pad > :nth-child(3) { grid-area: 3 / 2; }
 #move-pad > .left, #look-pad > .yawLeft { grid-area: 2 / 1; }
-#move-pad button { transition: background .1s; }
+#move-pad button { transition:background .1s; border-radius:50%; background:var(--raise); box-shadow:0 2px 5px #0002; }
+#mobile-controls:not(.twin) #move-pad { grid-template: 38% 24% 38% / 38% 24% 38%; place-items:center; }
+#move-pad button { width:calc(var(--pad) * .36); height:calc(var(--pad) * .36); }
 #move-pad button .icon { width: 24px; height: 24px; stroke-width: 2.15; }
 #move-pad .up .icon, #look-pad > :first-child { rotate: 180deg; }
 #move-pad .thumb, #look-pad .thumb {
   grid-area:2 / 2; border-radius:50%; pointer-events:none; background:var(--deep);
   border:1px solid var(--shine); box-shadow:0 3px 10px #0003; transition:translate .085s ease-out;
 }
-#move-pad .thumb { margin:2px; }
+#mobile-controls.twin :is(#move-pad,#look-pad).glass {
+  background-image:radial-gradient(circle, var(--well), transparent 46%, var(--line) 96%);
+  box-shadow:inset 0 2px 6px #0002, inset 0 0 0 3px var(--line), 0 3px 9px #0002;
+}
+.twin #move-pad::before, .twin #move-pad::after, #move-pad .thumb::before, #move-pad .thumb::after {
+  content:""; border-radius:50%; position:absolute; inset:22%; border:1px solid var(--line); pointer-events:none;
+}
+.twin #move-pad::after { inset:9%; }
+#move-pad .thumb {
+  position:relative; place-self:center; width:calc(var(--pad) * .4); aspect-ratio:1;
+  background:linear-gradient(155deg,var(--shine),transparent 58%,var(--well)),var(--deep);
+  box-shadow:0 3px 6px #0005, 0 0 0 2px var(--line), inset 0 -2px 3px var(--line);
+}
+#move-pad .thumb::before, #move-pad .thumb::after { inset:11%; box-shadow:0 1px 1px var(--shine), inset 0 1px 2px #0002; }
+#move-pad .thumb::after { inset:19%; }
 #look-pad > .icon { width:18px; height:18px; color:var(--dim); stroke-width:2.2; }
 #look-pad .thumb { display:grid; place-items:center; width:min(42px, var(--look-size) * .4); height:min(42px, var(--look-size) * .4); color:var(--accent); }
 #look-pad .thumb .icon { width:min(25px, var(--look-size) * .27); height:min(25px, var(--look-size) * .27); stroke-width:2; }
@@ -187,7 +217,7 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 }
 #quick-tools button {
   position: absolute; right: calc(2px + var(--left) * var(--radius)); bottom: calc(2px + var(--up) * var(--radius));
-  width: 58px; height: 58px; gap: 2px; font-size: 11px; font-weight: 610; background: var(--deep);
+  width: 58px; height: 58px; gap: 2px; font-size: 11px; font-weight: 610; background: var(--glass);
   animation: thumb-in .18s var(--spring); transition: background .12s, color .12s;
 }
 #quick-tools .icon { width: 22px; height: 22px; }
@@ -203,7 +233,7 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
   background:var(--glass); backdrop-filter:var(--blur); color:var(--text); border-radius:24px; box-shadow: 0 16px 50px var(--shadow);
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
-#mobile-panel[open] { animation: drop .16s var(--ease); }
+#mobile-panel button { touch-action:manipulation; transition:none; }
 #mobile-panel::backdrop { background: #080f1e66; }
 #mobile-panel > header {
   position: sticky; top: -6px; display: flex; align-items: center; gap: 6px; padding: 3px;
@@ -222,10 +252,19 @@ html:not([data-ready]) #mobile-controls, html.tools #mobile-controls { display: 
 .mobile-list .item > span { min-width: 0; overflow-wrap: anywhere; }
 .mobile-list .item:active { background: var(--accent); color: var(--accent-ink); }
 .mobile-list .item[aria-checked=true]:not(:hover, :focus-visible) { color: var(--accent); }
-#mobile-panel #plan { width: 100%; padding-top: 6px; box-shadow: none; border: none; }
-#mobile-panel #plan svg { max-height: 51dvh; }
-#mobile-panel #plan .segments { flex-wrap: wrap; }
-#mobile-panel #plan .segments button { min-height: 42px; }
+#mobile-panel #plan { width:100%; max-height:none; overflow:visible; padding:5px 10px 12px; background:none; box-shadow:none; border:none; }
+#mobile-panel #plan header { display:flex; align-items:baseline; justify-content:space-between; gap:6px; margin:4px 3px 10px; }
+#mobile-panel #plan header h2 { font-size:15px; }
+#mobile-panel #plan header p { font-size:12px; color:var(--dim); }
+#mobile-panel #plan svg { max-height:46dvh; }
+#mobile-panel #plan [data-plan] { margin:10px 0; border-radius:18px; background:var(--raise); padding:3px 9px; }
+#mobile-panel #plan .segments { flex-wrap:wrap; gap:3px; padding:3px; border-radius:16px; }
+#mobile-panel #plan .segments button { border-radius:13px; min-width:54px; }
+#mobile-panel #plan .segments button[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); }
+#mobile-panel #plan .segments button { min-height:42px; }
+#mobile-panel #plan [data-tabs]:has(:first-child[aria-pressed=true]) button:not(:first-child)[aria-pressed=true] {
+  color:var(--accent); background:var(--sheet);
+}
 #mobile-panel #plan h2 { white-space: normal; }
 
 /* Let active panels use the thumb area until the visitor closes them. */
@@ -322,7 +361,7 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
   top:clamp(var(--edge),var(--contact-y),100dvh - var(--edge));
   width:calc(2 * var(--radius)); aspect-ratio:1; border-radius:50%;
   box-shadow:0 0 0 2px white,0 1px 10px 3px #00173066,inset 0 0 0 8px white;
-  animation:hold-show .16s var(--ease) 65ms forwards;
+  animation:hold-show .14s var(--ease) forwards;
 }
 .hold-ring.touch { --radius:48px; }
 .hold-ring::before {
@@ -353,7 +392,7 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 #placement {
   position:absolute; bottom:var(--safe-bottom); left:50%; transform:translateX(-50%);
   display:flex; align-items:center; gap:9px; width:min(288px, 100vw - var(--safe-left) - var(--safe-right));
-  padding:5px 7px 5px 9px; border-radius:32px; background:var(--deep); pointer-events:auto;
+  padding:5px 7px 5px 9px; border-radius:32px; background:var(--glass); backdrop-filter:var(--blur); pointer-events:auto;
 }
 #placement canvas { width:48px; height:48px; }
 #placement div { flex:1; min-width:0; }
@@ -365,16 +404,30 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 #placement button { flex:none; width:44px; height:44px; background:var(--raise); }
 #mobile-controls:has(#placement:not([hidden])) :is(.stick-toggle,#move-pad,#look-pad,#quick-toggle,#mini-map),
 #mobile-controls:has(#pickup:not([hidden])) :is(.stick-toggle,#move-pad,#look-pad,#quick-toggle,#mini-map) { visibility:hidden; }
-#pickup .axes { position:fixed; top:0; left:0; pointer-events:none; }
-#mobile-controls #pickup .axes button {
-  position:absolute; top:0; left:0; margin:-24px; width:48px; height:48px;
-  border:1px solid var(--shine); color:var(--accent); background:var(--deep);
-  transition:background .15s ease; box-shadow:0 3px 9px #00123745;
+#drop-guide {
+  position:fixed; inset:0; width:100vw; height:100dvh; pointer-events:none; z-index:2;
+  color:#0876ed; stroke:white; stroke-width:2; stroke-linecap:round; fill:currentColor;
+  filter:drop-shadow(0 1px 2px #102948b0);
 }
-#pickup .direction {
-  --angle:calc(var(--arrow) - var(--heading));
+#drop-guide.blocked { color:#df352c; }
+#drop-guide polygon { fill-opacity:.25; stroke:currentColor; }
+#drop-guide > path { stroke-width:3; }
+/* Keep a moved grip above transient tips, even after a rotation. */
+#mobile-controls:has(.pickup-dock[data-moved]):has(#pickup:not([hidden])),
+.measure-bar[data-moved] { z-index:14; }
+#pickup .pickup-dock .axes { display:contents; }
+#pickup .direction { --angle:calc(var(--arrow) - var(--heading)); }
+#pickup > .axes { position:fixed; top:0; left:0; pointer-events:none; }
+#mobile-controls #pickup > .axes button {
+  position:absolute; top:0; left:0; margin:-24px; width:48px; height:48px;
+  border:1px solid var(--shine); color:var(--accent); background:color-mix(in srgb,var(--glass) 65%,var(--sheet));
+  backdrop-filter:var(--blur); box-shadow:0 3px 9px #00123745;
+  transition:background .15s ease;
+}
+#pickup > .axes .direction {
   transform:rotate(var(--angle)) translateY(-65px) rotate(calc(-1 * var(--angle)));
 }
+#mobile-controls #pickup > .axes .direction:where(:hover) { background:var(--sheet); }
 #mobile-controls #pickup .axes .turn {
   color:white; background:linear-gradient(#147ef4,#0057bf); box-shadow:0 3px 8px #00123760;
   border:2px solid white;
@@ -391,10 +444,20 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 #mobile-controls .hold-ring { z-index:2; }
 
 .pickup-dock {
-  position:fixed; left:50%; top:55%; transform:translate(-50%,-50%);
-  display:grid; gap:5px; padding:5px; border-radius:30px;
+  position:fixed; right:var(--safe-right,16px); top:calc(50% + 22px); translate:0 -50%;
+  display:grid; grid-template-columns:repeat(2,auto); gap:5px; padding:6px; border-radius:29px;
+  pointer-events:auto; max-height:calc(100dvh - 78px); overflow:auto; scrollbar-width:thin;
 }
+@media (min-height:520px) {
+  html:not([data-mobile]) .pickup-dock { grid-template-columns:auto; }
+}
+/* Leave the grip accessible when the desktop ribbon reaches the tips. */
+@media (max-height:680px) {
+  html:not([data-mobile]) body:has(#pickup:not([hidden])):not(:has(#profiler:not([hidden]))) #toasts { right:142px; }
+}
+.pickup-dock.left { right:auto; left:var(--safe-left); }
 #mobile-controls .pickup-dock button {
+  position:relative; border:none; backdrop-filter:none;
   width:48px; height:48px; background:var(--raise); box-shadow:none;
 }
 #mobile-controls .pickup-dock .trash { color:var(--danger); }
@@ -405,8 +468,10 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 #mobile-controls .pickup-dock .icon { width:24px; height:24px; }
 
 @media (max-height:460px) {
-  .pickup-dock { gap:2px; padding:4px; top:calc(50% + 25px); }
-  #mobile-controls .pickup-dock button { width:44px; height:44px; }
+  .pickup-dock { gap:2px; padding:4px; top:calc(50% + 25px); max-height:calc(100dvh - 63px); }
+  #mobile-controls .pickup-dock .ribbon-grip { height:20px; }
+  #mobile-controls .pickup-dock button { width:clamp(34px,11dvh,44px); height:clamp(34px,11dvh,44px); }
+  #mobile-controls .pickup-dock .icon { width:21px; height:21px; }
 }
 @media (max-height:310px) {
   .pickup-dock { grid-template-columns:repeat(2,1fr); border-radius:22px; }
@@ -467,28 +532,33 @@ html:not([data-mobile]) [data-ui=place-item] { display: none; }
 #mini-map {
   position:absolute; left:var(--safe-left); bottom:calc(var(--safe-bottom) + var(--pad) + 11px);
   --free:calc(100dvh - var(--header-top) - var(--safe-bottom) - var(--pad) - 68px - var(--search-gap,0px));
-  --map-size:min(33vmin, 176px, max(52px, var(--free) - 19px));
-  --map-button:clamp(32px, var(--free) / 3, 44px);
+  --map-button:clamp(25px, var(--free) / 6, 35px);
+  --map-size:min(33vmin, 176px, max(48px, var(--free) - 2 * var(--map-button) - 15px));
   display:grid; align-items:center; border-radius:24px; padding:0; pointer-events:auto;
 }
 #mobile-controls #mini-map:not(.open) > :not(#mini-plan) { display:none; }
 #mobile-controls #mini-map button { width:44px; height:44px; background:none; border:none; color:var(--text); }
 #mini-map .icon { width:22px; height:22px; }
 #mini-map.open {
-  border-radius:20px; grid-template-columns:var(--map-size) 44px;
-  grid-template-rows:repeat(3,1fr); background:var(--deep); animation:map-open .18s var(--ease);
+  border-radius:21px; grid-template-columns:max(106px, var(--map-size) + 12px);
+  justify-items:center; background:var(--glass); animation:map-open .18s var(--ease);
 }
 #mobile-controls #mini-map.open button { height:var(--map-button); color:var(--accent); }
-#mobile-controls #mini-map.open button:disabled { color:var(--dim); opacity:.32; }
-#mobile-controls #mini-map.open #mini-plan { color:var(--text); }
+#mobile-controls #mini-map.open button:disabled { color:var(--dim); opacity:.27; }
+#mobile-controls #mini-map.open #mini-plan { position:absolute; top:-3px; right:-4px; width:38px; height:38px; }
+#mini-map button:first-of-type { grid-row:1; }
 #mini-map button:first-of-type svg { rotate:180deg; }
+#mini-map button:last-of-type { grid-row:4; }
 #mini-drawing {
-  grid-column:1; grid-row:1/4; box-sizing:border-box; touch-action:none;
-  width:var(--map-size); height:var(--map-size); padding:6px 0 2px 6px; margin-bottom:19px;
+  grid-row:2; box-sizing:border-box; touch-action:none; overflow:hidden;
+  width:var(--map-size); height:var(--map-size);
 }
 #mini-map span {
-  grid-column:1; grid-row:3; align-self:end; text-align:center; margin:0 0 5px 6px;
+  grid-row:3; text-align:center; max-width:95%; line-height:15px; pointer-events:none;
   overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:600; font-size:11px;
+}
+@media (max-height:365px) {
+  #mini-map span { position:absolute; width:1px; clip-path:inset(100%); }
 }
 body:has(#door-progress:not([hidden])) #mini-map { --search-gap:48px; }
 #mini-drawing svg { display:block; width:100%; height:100%; pointer-events:none; }

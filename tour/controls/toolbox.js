@@ -44,6 +44,7 @@ export class Toolbox {
       const { ui } = this.tour, { right, top } = b.getBoundingClientRect();
       const name = tool.command ?? (this.chosen === tool.id && tool.id !== 'walk' ? 'Return to Walk' : 'Select this tool');
       const command = { name, sign: tool.sign, keys: tool.key, act: () => this.use(tool) };
+      if (tool.id !== 'measure') ui.setMeasure(false);
       ui.menu.showTool(tool.name, [...(tool.options?.(ui) ?? []), command], right + 6, top);
     };
     tip.className = 'tip glass';
@@ -61,7 +62,7 @@ export class Toolbox {
   use(tool) {
     const { ui } = this.tour;
     sound('tap');
-    if (tool.act) { tool.act(ui); this.sync(); } else this.select(tool.id === this.chosen && tool.id !== 'walk' ? 'walk' : tool.id);
+    if (tool.act) { ui.setMeasure(false); tool.act(ui); this.sync(); } else this.select(tool.id === this.chosen && tool.id !== 'walk' ? 'walk' : tool.id);
     this.tour.canvas.focus({ preventScroll: true });
   }
   // Takes a tool in the hand.

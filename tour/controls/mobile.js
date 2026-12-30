@@ -1,3 +1,4 @@
+import { tapButton } from './buttons.js';
 import { PlacementGrid } from './floor-grid.js';
 import { Pickup } from './pickup.js';
 import { houseIcon } from './house-icons.js';
@@ -7,7 +8,7 @@ import { menuLine } from './topmenu.js';
 import { sound } from '../shared/sound.js';
 
 export const compact = matchMedia('(max-width: 760px), (max-height: 520px) and (max-width: 1024px), (pointer: coarse) and (max-width: 1366px)');
-const LOOK_DEAD_ZONE = 8, TAP_MS = 320, HOLD_MS = 350;
+const LOOK_DEAD_ZONE = 8, TAP_MS = 320, HOLD_DELAY = 240, HOLD_MS = 360, MOVE_DELAY = 150;
 const make = (tag, props, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -19,25 +20,6 @@ const button = (title, sign, onclick) => {
   return b;
 };
 
-// A second thumb and the first touch after a swipe can both miss the
-// browser's click. Accept a short contact once, keeping keyboard clicks.
-function tapButton(b) {
-  const activate = b.onclick;
-  let touch, moved;
-  b.onpointerdown = e => {
-    touch = e.pointerType === 'touch' ? e : null;
-    moved = false;
-  };
-  b.onpointermove = e => {
-    if (e.pointerId === touch?.pointerId && Math.hypot(e.clientX-touch.clientX,e.clientY-touch.clientY)>12) moved = true;
-  };
-  b.onpointerup = e => {
-    if (e.pointerId !== touch?.pointerId || moved || b.disabled) return;
-    if (b.contains(document.elementFromPoint(e.clientX,e.clientY))) activate(e);
-  };
-  b.onclick = e => { if (!touch || !e.detail) activate(e); };
-}
-
 // Keep the desktop menu and tools as the single source of commands. Only
 // their presentation changes when a phone rotates or a window gets narrower.
 export class MobileControls {
@@ -45,10 +27,7 @@ export class MobileControls {
     this.tour = tour;
     this.root = make('div', { id: 'mobile-controls' });
     this.menu = button('Main menu', 'hamburger', () => { if (!this.panel.open) this.showMenu(); });
-    // A touch after a swipe or while walking may end without a browser click.
-    this.menu.onpointerup = e => {
-      if (e.pointerType === 'touch' && this.menu.contains(document.elementFromPoint(e.clientX, e.clientY))) this.showMenu();
-    };
+    tapButton(this.menu);
     this.menu.id = 'hamburger';
     const place = tour.furnishings.find(([id]) => id === tour.furnishing)?.[1];
     if (place) {
@@ -69,9 +48,9 @@ export class MobileControls {
     this.syncSticks();
     this.buildPad();
     this.buildLookPad();
-    this.stickToggle(this.pad, 'move', this.stopMove);
-    this.stickToggle(this.look, 'look', this.stopLook);
-    this.syncPadMode();
+    this.moveToggle = this.stickToggle('move');
+    this.lookToggle = this.stickToggle('look');
+    this.setPads('closed');
     this.buildMiniMap();
     this.buildFan();
     this.pickup = new Pickup(this);
@@ -82,7 +61,6 @@ export class MobileControls {
       const active = compact.matches;
       if (this.active === active) return;
       this.active = active;
-      if (!active) this.pickup.end(true);
       this.reset();
       this.closePanel();
       const { top } = tour.ui;
@@ -94,6 +72,7 @@ export class MobileControls {
         if (tour.controls.mouseLocked) tour.controls.lock(false);
       } else if (this.wasHidden !== undefined) top.plan.hidden = this.wasHidden;
       document.documentElement.toggleAttribute('data-mobile', active);
+      this.pickup.layout(active);
       tour.ui.pack.layout(active);
       this.syncTool();
     };
@@ -116,6 +95,21 @@ export class MobileControls {
       }
     }, true);
   }
+  viewMotion(seconds) {
+    const {yaw,pitch,speed,locked} = this.tour.controls;
+    const moving = this.lastYaw !== undefined &&
+      (yaw !== this.lastYaw || pitch !== this.lastPitch || Math.hypot(...speed) > .05);
+    this.lastYaw = yaw;
+    this.lastPitch = pitch;
+    this.fadeTime = locked || this.panel.open || document.hidden ? 0 :
+      moving ? .16 : Math.max(0,(this.fadeTime || 0) - seconds);
+    this.setDim(this.fadeTime > 0);
+  }
+  setDim(value) {
+    if (value === this.dimmed) return;
+    this.dimmed = value;
+    document.documentElement.toggleAttribute('data-view-motion', value);
+  }
   fitTitle() {
     if (!this.active || !this.caption) return;
     const {menu,caption} = this;
@@ -136,26 +130,34 @@ export class MobileControls {
     document.documentElement.style.setProperty('--stick-scale', stickSize / 100);
   }
 
-  stickToggle(pad, kind, stop) {
+  stickToggle(kind) {
     const toggle = button('', kind + 'Stick', () => {
-      if (!pad.hidden) stop();
-      pad.hidden = !pad.hidden;
-      if (kind === 'look') this.syncPadMode();
-      sync();
+      this.setPads(toggle.getAttribute('aria-expanded') === 'true' ? 'closed' :
+        kind === 'look' ? 'twin' : 'simple');
       sound('tap');
     });
-    const sync = () => {
-      toggle.setAttribute('aria-expanded', !pad.hidden);
-      toggle.setAttribute('aria-label', toggle.title = (pad.hidden ? 'Open ' : 'Close ') + kind + ' stick');
-      toggle.replaceChildren(icon(pad.hidden ? kind + 'Stick' : 'foldStick'));
-    };
     tapButton(toggle);
     toggle.id = kind + '-stick';
     toggle.className = 'stick-toggle glass';
-    toggle.setAttribute('aria-controls', pad.id);
-    pad.hidden = true;
-    sync();
+    toggle.setAttribute('aria-controls', 'move-pad look-pad');
     this.root.append(toggle);
+    return toggle;
+  }
+
+  setPads(mode) {
+    this.stop();
+    this.pad.hidden = mode === 'closed';
+    this.look.hidden = mode !== 'twin';
+    this.root.classList.toggle('twin', !this.look.hidden);
+    this.syncPadMode();
+    const label = (toggle, hidden, name, sign) => {
+      toggle.setAttribute('aria-expanded', !hidden);
+      toggle.setAttribute('aria-label', toggle.title = hidden ? name :
+        mode === 'twin' ? 'Close both sticks' : 'Close movement buttons');
+      toggle.replaceChildren(icon(hidden ? sign : 'close'));
+    };
+    label(this.moveToggle, this.pad.hidden, 'Open movement buttons', 'moveStick');
+    label(this.lookToggle, this.look.hidden, 'Open both sticks', 'lookStick');
   }
 
   buildPad() {
@@ -164,27 +166,26 @@ export class MobileControls {
     pad.setAttribute('role', 'group');
     pad.setAttribute('aria-label', 'Movement');
     const arrows = [
-      ['Forward', 'up', 0, 1], ['Step right', 'right', 1, 0],
-      ['Backward', 'down', 0, -1], ['Step left', 'left', -1, 0]
+      ['Forward', 'up', 0, 1], ['Turn right', 'right', 1, 0],
+      ['Backward', 'down', 0, -1], ['Turn left', 'left', -1, 0]
     ];
     const thumb = make('i', { className: 'thumb' });
-    let turning = 0;
-    const move = (x, y, arrow = false) => {
-      // A side arrow steers only while the look stick is closed.
-      const turn = arrow && this.look.hidden ? x : 0;
-      if (turn !== turning) controls.aimPad(turn, 0);
-      turning = turn;
+    const move = (x, y) => {
       const scale = 62 / Math.max(1, Math.hypot(x, y));
       thumb.style.translate = (scale * x) + '% ' + (-scale * y) + '%';
-      controls.movePad(turn ? 0 : x, y);
-      arrows.forEach(([, , dx, dy], i) => pad.children[i].classList.toggle('pressed', dx * x + dy * y > 0));
+      controls.movePad(x, y);
+    };
+    const step = (x = 0, y = 0) => {
+      controls.aimPad(x, 0);
+      controls.movePad(0, y);
+      arrows.forEach(([, , dx, dy], i) => pad.children[i].classList.toggle('pressed', dx === x && dy === y));
     };
     for (const [name, dir, x, y] of arrows) {
-      const arrow = button(name, dir === 'up' ? 'down' : dir, event => {
-        if (event.detail || pad.classList.contains('held')) return;
+      const arrow = button(name, x ? (x < 0 ? 'yawLeft' : 'yawRight') : 'down', event => {
+        if (event.detail || arrow.hidden || pad.hidden || pad.classList.contains('held') || controls.locked || controls.busy()) return;
         clearTimeout(this.shortStep);
-        move(x, y, true);
-        this.shortStep = setTimeout(() => move(0, 0), 200);
+        step(x, y);
+        this.shortStep = setTimeout(step, 200);
       });
       arrow.className = dir;
       arrow.direction = [x, y];
@@ -192,27 +193,21 @@ export class MobileControls {
     }
     pad.append(thumb);
     this.syncPadMode = () => {
-      if (turning && !this.look.hidden) move(turning, 0);
-      for (const side of ['left', 'right']) {
-        const arrow = pad.querySelector('.' + side);
-        const turn = this.look.hidden && !pad.classList.contains('dragging');
-        arrow.setAttribute('aria-label', arrow.title = (turn ? 'Turn ' : 'Step ') + side);
-        arrow.replaceChildren(icon(turn ? (side === 'left' ? 'yawLeft' : 'yawRight') : side));
-      }
+      for (const child of pad.children) child.hidden = child === thumb ? this.look.hidden : !this.look.hidden;
+      pad.setAttribute('aria-label', this.look.hidden ? 'Walk and turn' : 'Movement stick');
     };
     this.stopMove = this.bindStick(pad, (x, y, radius, arrow) => {
       clearTimeout(this.shortStep);
-      if (arrow && this.look.hidden) return move(...arrow, true);
+      if (this.look.hidden) return step(...(arrow || []));
       const distance = Math.hypot(x, y);
+      if (!distance) return move(0, 0);
       const { analog, moveSensitivity } = controls.lookSettings.sticks;
-      const dead = (analog ? 6 : 12) / moveSensitivity;
+      // Scale both gates with the pad. Even a small pad at low sensitivity
+      // retains a usable range and reaches full speed at its outer edge.
+      const dead = Math.max(4, radius * Math.min(.4, (analog ? .15 : .26) / moveSensitivity));
       if (distance <= dead) return move(0, 0);
-      if (!pad.classList.contains('dragging')) {
-        pad.classList.add('dragging');
-        this.syncPadMode();
-      }
       if (analog) {
-        const speed = Math.min(1, (distance - dead) * moveSensitivity / (radius - 6));
+        const speed = Math.min(1, (distance - dead) / (radius - dead) * Math.max(.75, moveSensitivity));
         return move(x * speed / distance, y * speed / distance);
       }
       // A small lateral error on a straight drag should not cause a diagonal.
@@ -261,20 +256,16 @@ export class MobileControls {
       press = null;
       pad.classList.remove('held');
       steer(0, 0);
-      if (pad.classList.contains('dragging')) {
-        pad.classList.remove('dragging');
-        this.syncPadMode();
-      }
     };
     pad.onpointerdown = e => {
       if (e.button || press || this.tour.controls.locked || this.tour.controls.busy()) return;
       e.preventDefault();
       const box = pad.getBoundingClientRect();
       const x = box.left + box.width / 2, y = box.top + box.height / 2;
-      // Start a central drag under the finger. Pressing the rim steers immediately.
-      // Lock a deliberate arrow press until release. A center drag never
-      // becomes an arrow press when the finger slides across a button.
-      const arrow = !tap && this.look.hidden && e.target.closest('button')?.direction;
+      // Simple controls lock the initial button. Only paired sticks accept free drags.
+      const simple = !tap && this.look.hidden;
+      const arrow = simple && e.target.closest('button')?.direction;
+      if (simple && !arrow) return;
       const center = !arrow && Math.hypot(e.clientX - x, e.clientY - y) <= Math.min(23, box.width * .24);
       press = { id:e.pointerId, time:e.timeStamp, radius:box.width * .32, arrow,
         x:center ? e.clientX : x, y:center ? e.clientY : y };
@@ -305,13 +296,23 @@ export class MobileControls {
     const drawing = make('div',{id:'mini-drawing'});
     const label = make('span');
     label.setAttribute('aria-live','polite');
+    const motion = matchMedia('(prefers-reduced-motion:no-preference)');
+    const slide = offset => {
+      const svg = drawing.firstElementChild;
+      if (!svg) return;
+      svg.style.translate = '';
+      if (motion.matches && offset) svg.animate([
+        {translate:'0 ' + offset + 'px', opacity:.65}, {translate:'0 0', opacity:1}
+      ], {duration:180, easing:'ease-out'});
+    };
     const step = dir => {
       const next = dir > 0 ? floors.find(level => level.z > plan.miniLevel.z)
         : floors.findLast(level => level.z < plan.miniLevel.z);
       if (next) {
         plan.previewMini(next);
+        slide(Math.sign(dir) * drawing.clientHeight * .45);
         sound('tap');
-      }
+      } else slide(-Math.sign(dir) * 7);
     };
     const up = button('Floor above','down',() => step(1));
     const down = button('Floor below','down',() => step(-1));
@@ -342,7 +343,13 @@ export class MobileControls {
     const roomAt = e => plan.miniLevel?.rooms[e.target.dataset.roomIndex];
     const visit = room => {
       if (!room || room.closed || room.level !== plan.miniLevel) return;
-      if (plan.jump(room)) sound('tap');
+      const shape = plan.miniRooms[plan.miniLevel.rooms.indexOf(room)];
+      if (plan.jump(room)) {
+        sound('tap');
+        this.arrival?.cancel();
+        if (motion.matches && shape) this.arrival = shape.animate(
+          [{fill:'var(--plan-window)'}, {fill:'var(--plan-here)'}], {duration:330,easing:'ease-out'});
+      }
       else ui.toasts.show('No clear spot in this room.',{key:'map',sign:'plan'});
     };
     // Capture before leaving a small room. Only a stationary contact is a jump.
@@ -352,17 +359,26 @@ export class MobileControls {
       drawing.setPointerCapture(e.pointerId);
     };
     drawing.onpointermove = e => {
-      if (e.pointerId === press?.id && Math.hypot(e.clientX-press.x,e.clientY-press.y)>9) press.room = null;
+      if (e.pointerId !== press?.id) return;
+      const dx = e.clientX - press.x, dy = e.clientY - press.y;
+      if (Math.hypot(dx,dy) > 9) press.room = null;
+      if (!press.room && motion.matches && drawing.firstElementChild) {
+        press.shift = Math.abs(dy) > Math.abs(dx) ? Math.max(-24,Math.min(24,dy*.45)) : 0;
+        drawing.firstElementChild.style.translate = '0 ' + press.shift + 'px';
+      }
     };
     drawing.onpointercancel = drawing.onlostpointercapture = e => {
-      if (e.pointerId === press?.id) press = null;
+      if (e.pointerId === press?.id) { slide(press.shift); press = null; }
     };
     drawing.onpointerup = e => {
       if (e.pointerId !== press?.id) return;
-      const dx = e.clientX-press.x, dy = e.clientY-press.y, {room} = press;
+      const dx = e.clientX-press.x, dy = e.clientY-press.y, {room,shift} = press;
       press = null;
       if (Math.abs(dy) >= 24 && Math.abs(dy) > Math.abs(dx)*1.2) step(-dy);
-      else if (Math.hypot(dx,dy) <= 9) visit(room);
+      else {
+        slide(shift);
+        if (Math.hypot(dx,dy) <= 9) visit(room);
+      }
     };
     drawing.onkeydown = e => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -476,13 +492,17 @@ export class MobileControls {
     controls.pointer.inside = false;
   }
 
-  showHold(e,complete) {
+  showHold(e,complete,start) {
     const {ring} = this;
-    ring.classList.toggle('touch',e.pointerType !== 'mouse');
-    ring.style.setProperty('--contact-x',e.clientX+'px');
-    ring.style.setProperty('--contact-y',e.clientY+'px');
-    ring.hidden = false;
-    return setTimeout(complete,HOLD_MS);
+    let timer = setTimeout(() => {
+      ring.classList.toggle('touch', e.pointerType !== 'mouse');
+      ring.style.setProperty('--contact-x',e.clientX+'px');
+      ring.style.setProperty('--contact-y',e.clientY+'px');
+      ring.hidden = false;
+      start?.();
+      timer = setTimeout(complete,HOLD_MS);
+    },HOLD_DELAY);
+    return () => clearTimeout(timer);
   }
 
   // Only scene contacts participate in holds and two-finger gestures.
@@ -497,7 +517,8 @@ export class MobileControls {
       if (held && e.detail) { held = false; stop(e); }
     }, true);
     const cancelHold = () => {
-      clearTimeout(timer);
+      timer?.();
+      timer = null;
       this.holding = null;
       first = null;
       this.ring.hidden = true;
@@ -507,6 +528,7 @@ export class MobileControls {
     this.ring.style.setProperty('--hold-duration',HOLD_MS+'ms');
     this.root.append(this.ring);
     this.cancelScene = () => {
+      if (this.pickup.direct) this.pickup.end(true);
       cancelHold();
       controls.travel.clear();
       if (contacts.size) controls.release();
@@ -518,13 +540,15 @@ export class MobileControls {
       if (e.button || controls.locked || this.busy || ui.pack.open) return;
       // On desktop, a stationary press can also lift furniture. Keep mouse
       // look, Ctrl-drag, measurements and the floor's normal click behavior.
+      const moving = this.tour.toolbox.chosen === 'move' && !ui.measuring;
       if (!this.active && (controls.mouseLocked || controls.busy() || ui.touring ||
-          ui.pack.hand || this.tour.toolbox.moving || this.pickup.active || e.ctrlKey || e.metaKey)) return;
+          ui.pack.hand || this.pickup.active || e.ctrlKey || e.metaKey)) return;
       const hit = controls.pick(e,{glass:!this.tour.toolbox.moving});
       const target = hit?.item ?? hit?.piece;
       if (!this.active && (!target || ui.measure.nearest(e))) return;
       contacts.set(e.pointerId, { x:e.clientX, y:e.clientY });
       if (contacts.size > 1) {
+        if (this.pickup.direct) this.pickup.end(true);
         cancelHold();
         pair = true;
         controls.release();
@@ -535,11 +559,19 @@ export class MobileControls {
       }
       if (ui.photo || ui.touring || ui.pack.hand) return;
       first = e;
-      // Only a completed hold should interrupt a walk.
-      if (target && !this.pickup.active && !this.tour.items.hidden) {
-        ui.clearAction();
-        this.holding = { target, start:performance.now(), duration:HOLD_MS };
+      if (moving && target && !this.pickup.active && !this.tour.items.hidden) {
+        const move = setTimeout(()=>{
+          if (!first || this.tour.toolbox.chosen!=='move' || !this.pickup.start(hit,e.pointerId))return;
+          cancelHold();
+          controls.release();
+          controls.stopWalk();
+          held=true;
+          pair=true;
+        },MOVE_DELAY);
+        timer=()=>clearTimeout(move);
+        return;
       }
+      // Only a completed hold should interrupt a walk.
       timer = this.showHold(e,() => {
         cancelHold();
         controls.release();
@@ -548,13 +580,23 @@ export class MobileControls {
         held = true;
         if (ui.measure.remove(e)) return;
         if (this.pickup.active) return this.pickup.end();
-        if (!this.active && !ui.measuring && this.pickup.start(hit)) return;
+        if (this.pickup.start(hit)) return;
         ui.menu.show(e,hit);
+      }, () => {
+        if (target && !this.pickup.active && !this.tour.items.hidden) {
+          ui.clearAction();
+          this.holding = { target, start:performance.now(), duration:HOLD_MS };
+        }
       });
     }, true);
     canvas.addEventListener('pointermove', e => {
       if (!contacts.has(e.pointerId)) return;
       if (first && Math.hypot(e.clientX-first.clientX,e.clientY-first.clientY)>6) cancelHold();
+      if (this.pickup.direct?.id===e.pointerId) {
+        this.pickup.follow(e);
+        stop(e);
+        return;
+      }
       const before = [...contacts.values()];
       contacts.set(e.pointerId, { x:e.clientX, y:e.clientY });
       if (!pair) return;
@@ -571,12 +613,19 @@ export class MobileControls {
     }, true);
     const end = e => {
       if (!contacts.delete(e.pointerId)) return;
+      if (this.pickup.direct?.id===e.pointerId) this.pickup.release(e);
       cancelHold();
       if (pair) stop(e);
       if (!contacts.size) pair = false;
       if (e.type === 'pointercancel') controls.travel.clear();
     };
     for (const type of ['pointerup','pointercancel']) canvas.addEventListener(type,end,true);
+    canvas.addEventListener('lostpointercapture', e=>{
+      if (this.pickup.direct?.id===e.pointerId) {
+        this.pickup.end(true);
+        this.cancelScene();
+      }
+    });
   }
 
   async orientation(mode) {
@@ -611,15 +660,6 @@ export class MobileControls {
     ];
   }
 
-  visitActions() {
-    const { tour } = this;
-    return [
-      { name:'Paste blueprint', sign:'paste', act:() => tour.pasteBlueprint() },
-      this.restartItem(),
-      { name:isFull() ? 'Exit full screen' : 'Enter full screen', sign:isFull() ? 'small' : 'full', act:() => tour.ui.corner.full.click() },
-    ];
-  }
-
   buildFan() {
     const { toolbox, ui } = this.tour;
     this.scrim = make('div', { className: 'fan-shade', hidden: true, onclick: () => this.reset() });
@@ -651,8 +691,11 @@ export class MobileControls {
       // Only a second tap on the launcher means Walk. A tool selection
       // and a cancelled swipe close the fan through reset() instead.
       if (!this.fan.hidden) {
+        sound('tap');
         this.reset();
         toolbox.select('walk');
+        if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
+          trigger.animate([{transform:'scale(.82) rotate(-24deg)'},{transform:'scale(1.06)'},{transform:'none'}],{duration:190,easing:'ease-out'});
         return;
       }
       this.toggleFan(true);
@@ -723,10 +766,13 @@ export class MobileControls {
     if (open) pack.bar.scrollLeft = 0;
     this.fan.hidden = this.scrim.hidden = !open;
     this.launcher.setAttribute('aria-expanded', open);
+    this.launcher.setAttribute('aria-label', this.launcher.title = open ? 'Close tools' : 'Quick tools');
     this.highlight(null);
     this.syncTool();
   }
   reset() {
+    this.fadeTime = 0;
+    this.setDim(false);
     this.cancelScene?.();
     if (this.placing) this.tour.ui.pack.select(null);
     this.pickup?.clearPress();
@@ -748,36 +794,40 @@ export class MobileControls {
     };
     this.panel.onkeydown = e => e.stopPropagation();
     this.panel.onclick = e => {
-      if (e.target.closest('.room')) return this.closePanel();
       if (e.target !== this.panel) return;
       const r = this.panel.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) this.closePanel();
     };
   }
-  closePanel() {
+  restorePlan() {
+    this.tour.plan.onVisit = null;
     const { plan } = this.tour.ui.top;
     if (this.panel.contains(plan)) {
       plan.hidden = true;
       document.getElementById('side').append(plan);
     }
+  }
+  closePanel() {
+    this.restorePlan();
     if (this.panel.open) this.panel.close();
     this.menu.setAttribute('aria-expanded', 'false');
   }
   back() {
+    this.restorePlan();
     this.pages.pop();
     this.renderPage();
   }
   touchTips() {
     const { ui } = this.tour;
     return { name:'Touch tips', sign:'hand', act:() => ui.toasts.tips('visit',[
-        ['walk','Tap the arrows for Move. Hold a side arrow to turn, or drag the center to step sideways.'],
-        ['jump','Tap the eye for two sticks. Use Move to step and Look to turn. Tap the center of Look to jump.'],
+        ['walk','Open Move for walking and turning. Open both sticks to step sideways.'],
+        ['jump','Tap the stick icon for two sticks. Use Move to step and Look to turn. Tap the center of Look to jump.'],
         ['settings','Open Settings → Controls for Mobile, Desktop and Twin sticks.'],
         ['walk','Spread two fingers to move forward. Pinch to back up.'],
         ['hand','Slide two fingers sideways to step. Slide up or down to look.'],
         ['sofa','Tap a hotbar item in Quick tools. Tap a surface or drag and release to place it.'],
         ['action','Tap furniture to see its action. Tap the icon to use it. Tap a door once.'],
-        ['toBar','Hold a spot to add furniture. Hold a piece and choose Move for actions, the hotbar or delete.'],
+        ['toBar','Hold a spot to add furniture. Hold a piece for movement, actions or delete.'],
         ['plan','Swipe up or down on the minimap to preview floors. Tap a room to go there.'],
         ['ruler','Open Measure, then choose Points, Room or Sq ft.'],
         ['feedback','Tap the AI bubble in the top bar to mark feedback on this view.'],
@@ -798,7 +848,11 @@ export class MobileControls {
     else this.tour.ui.message('Take a photo from Quick tools to start your album.');
   }
   showPlan() {
-    this.openPanel('Floor plan', this.tour.ui.top.plan);
+    this.tour.ui.setMeasure(false);
+    const items = this.tour.ui.top.plan;
+    if (!this.panel.open) return this.openPanel('Floor plan',items);
+    this.pages.push({name:'Floor plan',items});
+    this.renderPage();
   }
   openPanel(name, items) {
     this.reset();
@@ -824,6 +878,11 @@ export class MobileControls {
     if (items === this.tour.ui.top.plan) {
       items.hidden = false;
       this.panel.append(items);
+      items.scrollTop = 0;
+      this.tour.plan.onVisit = moved => {
+        if (moved) this.closePanel();
+        else this.tour.ui.toasts.show('No clear spot in this room.',{key:'map',sign:'plan'});
+      };
     } else {
       const list = make('div', { className: 'mobile-list' });
       list.setAttribute('role', 'menu');
@@ -833,17 +892,21 @@ export class MobileControls {
           if (item.list) {
             this.pages.push({ name: item.name, items: item.list });
             this.renderPage();
+          } else if (item.name === 'Floor plan') {
+            this.showPlan();
           } else {
             this.closePanel();
             item.act(e);
           }
         } });
         if (item.act === this.tour.ui.top.goHome) row.classList.add('menu-home');
+        // Keep native clicks on rows. Changing pages on pointerup would
+        // send the following click to the next page or its backdrop.
         list.append(row);
       }
       this.panel.append(list);
     }
     this.panel.scrollTop = 0;
-    if (this.panel.open) head.querySelector('button').focus();
+    if (this.panel.open) head.querySelector('button').focus({preventScroll:true});
   }
 }

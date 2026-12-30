@@ -26,7 +26,16 @@ export class ContextMenu {
     this.box = make('section', { className: 'panel', id: 'context', hidden: true });
     this.box.setAttribute('role', 'menu');
     this.flyout=make('section',{className:'panel',id:'context-flyout',hidden:true});
-    document.body.append(this.box,this.flyout);
+    this.details=make('dialog',{id:'item-properties',className:'panel'});
+    this.details.setAttribute('aria-labelledby','property-title');
+    this.details.onkeydown=e=>e.stopPropagation();
+    this.details.oncancel=e=>{e.preventDefault();this.close();};
+    this.details.onclick=e=>{
+      if(e.target!==this.details)return;
+      const r=this.details.getBoundingClientRect();
+      if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)this.close();
+    };
+    document.body.append(this.box,this.flyout,this.details);
     addEventListener('pointerdown',e=>{
       if(!this.box.hidden && ![this.box,this.flyout,this.picker.panel].some(p=>p.contains(e.target)))this.close();
     },true);
@@ -46,7 +55,7 @@ export class ContextMenu {
     addEventListener('keydown', e => this.key(e), true);
     this.box.addEventListener('contextmenu', e => e.preventDefault());
   }
-  get open() { return !this.box.hidden || this.picker.panel.open; }
+  get open() { return !this.box.hidden || this.picker.panel.open || this.details.open; }
 
   // Opens for the thing below the pointer.
   show(e, hit=this.tour.controls.pick()) {
@@ -55,7 +64,7 @@ export class ContextMenu {
     if (ui.pack.hand) { ui.pack.select(null); ui.pack.letGo(); return; }
     ui.clearAction();
     controls.stopWalk();
-    if (!hit&&!this.tour.pasteHouse) return;
+    if (!hit&&!this.tour.pasteBlueprint) return;
     const { x, y } = controls.mouseLocked ? { x: innerWidth / 2, y: innerHeight / 2 } : {x:e?.clientX ?? controls.pointer.x,y:e?.clientY ?? controls.pointer.y};
     controls.lock(false);
     this.hideChild();
@@ -69,22 +78,28 @@ export class ContextMenu {
     for(const [by,name] of [[-1,'Undo'],[1,'Redo']]) {
       const b=this.line(name,name.toLowerCase(),'',()=>this.tour.undo(by));
       b.disabled=!this.tour.history.can(by);
+      b.setAttribute('aria-label',b.title=name);
+      b.replaceChildren(icon(name.toLowerCase()));
       history.append(b);
     }
+    const commands=this.box.querySelector('.commands');
     if(hit && !hit.door && !this.tour.items.hidden) {
-      const add=this.branch('Add Furniture','sofa',()=>this.picker.show(contactHit(this.tour,this.hit),x,y));
-      add.classList.add('context-add');
-      if(ui.mobile.active)history.prepend(add);
-      else this.box.querySelector('.commands').prepend(add);
+      const add = (name, sign, section) => {
+        const row = this.branch(name,sign,()=>this.picker.show(contactHit(this.tour,this.hit),x,y,section));
+        row.classList.add('context-add');
+        return row;
+      };
+      commands.prepend(add('Add Furniture','sofa','Furniture'),add('Add Knickknacks','trinkets','Objects'));
     }
-    if(ui.mobile.active)this.box.prepend(history);else this.box.append(history);
-    if(this.tour.pasteHouse) {
-      const shortcut=this.box.querySelector('.context-paste')?'':'Ctrl V';
-      this.box.querySelector('.commands')?.append(this.line('Paste house','paste',shortcut,this.tour.pasteHouse));
+    if (this.tour.pasteBlueprint) {
+      const shortcut = commands.querySelector('.context-paste') ? '' : 'Ctrl V';
+      commands.append(this.line('Paste blueprint','plan',shortcut,this.tour.pasteBlueprint));
     }
-    if (ui.mobile.active) {
-      const rows=ui.mobile.visitActions().map(entry=>this.line(entry.name,entry.sign,'',entry.act));
-      this.box.querySelector('.commands')?.append(...rows);
+    this.box.append(history);
+    const mark = this.tour.effects.target;
+    if (ui.mobile.active && mark) {
+      const point = mark.position.clone().project(this.tour.camera);
+      if (Math.abs(point.y) < 1) return this.openAt(x, (1-point.y)*innerHeight/2);
     }
     this.openAt(x, y);
   }
@@ -102,7 +117,14 @@ export class ContextMenu {
     const maxX=innerWidth-box.offsetWidth-8;
     const right=x<innerWidth/2;
     box.style.left=Math.max(8,Math.min(maxX,right ? x+gap : x-gap-box.offsetWidth))+'px';
-    box.style.top=Math.max(8,Math.min(y-20,innerHeight-box.offsetHeight-8))+'px';
+    // Leave the animated placement mark clear of a wide phone menu.
+    const space = innerHeight-box.offsetHeight-8;
+    let top = y-20;
+    if (this.tour.ui.mobile.active) {
+      if (y+48 <= space) top = y+48;
+      else if (y-48-box.offsetHeight >= 8) top = y-48-box.offsetHeight;
+    }
+    box.style.top=Math.max(8,Math.min(top,space))+'px';
     if(this.trigger && !(this.tour.ui.mobile.active && this.picker.panel.open))
       this.alignChild(this.picker.panel.open ? this.picker.panel : this.flyout);
   }
@@ -149,7 +171,7 @@ export class ContextMenu {
         show();
       }
       if(focus) {
-        if(this.picker.panel.open)this.picker.search.focus({preventScroll:true});
+        if(this.picker.panel.open)this.picker.focus();
         else this.flyout.querySelector('button,input')?.focus({preventScroll:true});
       }
     };
@@ -176,7 +198,8 @@ export class ContextMenu {
   }
 
   close() {
-    if(this.box.hidden)return;
+    if(this.box.hidden && !this.details.open)return;
+    if(this.details.open)this.details.close();
     this.hideChild();
     this.box.hidden=true;
     this.tour.effects.clearPaste();
@@ -232,8 +255,35 @@ export class ContextMenu {
     rows[0].focus({ preventScroll: true });
   }
 
-  forItem(target) {
-    const { tour, box } = this, { actions, ui, items } = tour;
+  properties(target,hit) {
+    this.hit=hit;
+    const box=this.details;
+    this.forItem(target,box);
+    const name=box.querySelector('h2');
+    name.id='property-title';
+    const close=make('button',{className:'round',type:'button',title:'Close',onclick:()=>this.close()},icon('close'));
+    close.setAttribute('aria-label','Close properties');
+    const header=make('header',{},name,close);
+    box.prepend(header);
+    const commands=box.querySelector('.commands');
+    for(const [section,name,sign] of [['Furniture','Add Furniture','sofa'],['Objects','Add Knickknacks','trinkets']]) {
+      commands.append(this.line(name,sign,'',()=>{
+        this.picker.show(contactHit(this.tour,this.hit),innerWidth/2,innerHeight/2,section);
+        this.picker.focus();
+      }));
+    }
+    for (const [by,label] of [[-1,'Undo'],[1,'Redo']]) {
+      const history=this.line(label,label.toLowerCase(),'',()=>this.tour.undo(by));
+      history.disabled=!this.tour.history.can(by);
+      commands.append(history);
+    }
+    box.showModal();
+    box.scrollTop=0;
+    close.focus({preventScroll:true});
+  }
+
+  forItem(target,box=this.box) {
+    const { tour } = this, { actions, ui, items } = tour;
     const spec=target.source && editable(tour,target);
     if(target.source && !spec)return this.forSurface(this.hit);
     const kind=spec ? kinds.get(spec.kind) : target.kind;
@@ -262,13 +312,14 @@ export class ContextMenu {
     box.replaceChildren(make('h2', { textContent: kind.name }), make('p', { className: 'num', textContent: sizeText(item.shape.box) }),
       make('div', { className: 'turn' }, step('turn-left', 45), slider, value, step('turn-right', -45)),
       ...(names.length > 1 ? [make('h3', { textContent: 'Styles' }), styles] : []),
-      make('div', { className: 'commands' }, ...(kind.moves ? kind.moves.steps.filter(s => s[1] !== (item.more?.[kind.moves.key] ?? Object.values(kind.styles)[0][kind.moves.key])).map(s => this.line(s[0], 'right', '', () => actions.next(live(), s))) : []), this.line('Copy', 'copy', 'Ctrl C', () => actions.copy(item)), this.line('Cut', 'cut', 'Ctrl X', () => actions.cut(live())), ...(actions.clip ? [this.pasteRow()] : []), this.line('Put in the inventory', 'store', '', () => ui.putAway(live())), make('div', { className: 'gap' }), this.line('Delete', 'trash', 'Del', () => actions.remove(live()), true)));
+      make('div', { className: 'commands' }, ...(kind.moves ? kind.moves.steps.filter(s => s[1] !== (item.more?.[kind.moves.key] ?? Object.values(kind.styles)[0][kind.moves.key])).map(s => this.line(s[0], 'right', '', () => actions.next(live(), s))) : []), this.line('Copy', 'copy', 'Ctrl C', () => actions.copy(item)), this.line('Cut', 'cut', 'Ctrl X', () => actions.cut(live())), ...(actions.clip ? [this.pasteRow()] : []), make('div', { className: 'gap' }), this.line('Delete', 'trash', 'Del', () => actions.remove(live()), true)));
     const duplicate=this.line('Duplicate','copy','Ctrl D',()=>actions.duplicate(item,current));
     const move=this.line('Move','hand','',()=>ui.mobile.pickup.start(current.source ? this.hit : {...this.hit,item:current,piece:null}));
     const commands=box.querySelector('.commands');
     commands.prepend(move,duplicate);
     const turn=box.querySelector('.turn');
-    if(ui.mobile.active)turn.before(commands);
+    if(box===this.details)commands.setAttribute('role','menu');
+    else if(ui.mobile.active)turn.before(commands);
     else {
       const parts=[turn,...box.querySelectorAll('h3,.choices')];
       for(const part of parts)part.remove();
@@ -308,14 +359,13 @@ export class ContextMenu {
     const commands=make('div',{className:'commands'});
     if(list)commands.append(this.branch('Change surface','pen',()=>this.choices(title,swatches)));
     if(actions.clip)commands.append(this.pasteRow());
-    commands.append(this.line('Inventory','store','I',()=>tour.ui.pack.show()));
-    box.replaceChildren(make('h2',{textContent:title}),commands);
+    box.replaceChildren(commands);
   }
 
   key(e) {
     if(this.box.hidden)return;
     if(this.picker.panel.open && this.picker.panel.contains(e.target)) {
-      if(e.key==='Escape' && this.picker.categories.hidden) {
+      if(e.key==='Escape') {
         e.stopImmediatePropagation();e.preventDefault();
         if(this.tour.ui.mobile.active)this.close();else this.hideChild(true);
       }

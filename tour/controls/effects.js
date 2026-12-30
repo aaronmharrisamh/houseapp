@@ -91,7 +91,7 @@ export class FurnitureEffects {
     };
     scene.add(root);
     if(this.reduce.matches)paint(1);
-    else this.pulse=this.run(520,paint,()=>paint(1));
+    else this.pulse=this.run(720,paint,()=>paint(1));
     items.moves=(items.moves??0)+1;
   }
 

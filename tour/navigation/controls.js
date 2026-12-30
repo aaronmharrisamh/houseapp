@@ -17,7 +17,7 @@ const RAD = Math.PI / 180, calm = matchMedia('(prefers-reduced-motion: reduce)')
 const LOOK_KEY = 'houseapp-controls';
 const DEFAULT_LOOK = {
   desktop: { invertX: false, invertY: false, portrait: 1.4, landscape: 1.2 },
-  mobile: { invertX: true, invertY: true, portrait: 1.4, landscape: 1.2 },
+  mobile: { invertX: true, invertY: true, portrait: 2, landscape: 1.2 },
   sticks: { swapSticks: false, invertStickY: false, analog: false, moveSensitivity: 1, lookSensitivity: 1, tightness: 1, stickSize: 100 }
 };
 
@@ -30,12 +30,12 @@ function savedLook() {
     const { invertY, portrait, landscape } = saved;
     const profiles = saved.mobile || saved.desktop || saved.sticks ? saved :
       { mobile: saved, desktop: { invertY, portrait, landscape }, sticks: saved };
-    // Stick tightness shipped with the new swipe defaults. Earlier saves wrote
-    // the entire profile even for stick-only changes. Upgrade only the old preset.
+    // Migrate only full, unmodified swipe presets. After a save, 1.4 is
+    // an explicit choice, even if all other controls match the old defaults.
     const mobile = profiles.mobile;
-    if (profiles.sticks?.tightness === undefined && mobile?.invertX === true && mobile.invertY === false &&
-        mobile.portrait === 1.4 && mobile.landscape === 1.2) {
-      profiles.mobile = { ...mobile, invertY: DEFAULT_LOOK.mobile.invertY };
+    if (!saved.swipeVersion && mobile?.invertX === true && mobile.portrait === 1.4 && mobile.landscape === 1.2 &&
+        (mobile.invertY === true || (profiles.sticks?.tightness === undefined && mobile.invertY === false))) {
+      profiles.mobile = { ...mobile, ...DEFAULT_LOOK.mobile };
     }
     for (const [group, profile] of Object.entries(settings)) {
       for (const key of Object.keys(profile)) {
@@ -44,7 +44,7 @@ function savedLook() {
           if (typeof value === 'boolean') profile[key] = value;
         } else if (Number.isFinite(value)) {
           if (key === 'stickSize') profile[key] = THREE.MathUtils.clamp(Math.round(value), 70, 100);
-          else if (value >= .5 && value <= 2) profile[key] = Math.round(value * 10) / 10;
+          else if (value >= .5 && value <= (group === 'sticks' ? 2 : 3)) profile[key] = Math.round(value * 10) / 10;
         }
       }
     }
@@ -160,7 +160,7 @@ export class Controls {
 
   setLookSettings(group, changes = DEFAULT_LOOK[group]) {
     Object.assign(this.lookSettings[group], changes);
-    try { localStorage.setItem(LOOK_KEY, JSON.stringify(this.lookSettings)); } catch { /* Session only. */ }
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...this.lookSettings, swipeVersion: 2 })); } catch { /* Session only. */ }
   }
 
   aimPad(right, up) {

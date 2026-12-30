@@ -10,7 +10,7 @@
 <title>Aaron's House Viewer</title>
 <meta name="house-agent" content="Build a house from the supplied listing. Read the embedded AI guide or ./build/start.md. Return a AI Studio JSON draft.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2362b8f0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.8 11.4 12 4.4l8.2 7M6 9.8V20h12V9.8M10 20v-6h4v6'/%3E%3C/svg%3E">
-<meta name="app-version" content="0.8.3">
+<meta name="app-version" content="0.8.4">
 <script src="shell/theme-init.js"></script>
 <link rel="stylesheet" href="tour/style.css">
 <link rel="stylesheet" href="tour/controls/library.css">
@@ -102,11 +102,24 @@ Check dimensions, access, evidence and important visual details. For a short nam
     </section>
   </div>
   <footer class="home-footer">
-    <p>Designed by <a href="https://aaronmichaelharris.com/" target="_blank" rel="noopener noreferrer">Aaron Michael Harris</a></p>
+    <p>Created by <a href="https://aaronmichaelharris.com/" target="_blank" rel="noopener noreferrer">Aaron Michael Harris</a></p>
     <p class="home-release">
       <span class="home-version"></span>
-      <span>Updated <time data-updated datetime="2026-12-29"></time></span>
+      <span>Updated <time data-updated datetime="2026-12-30"></time></span>
     </p>
+    <button type="button" class="home-info" aria-haspopup="dialog">Privacy &amp; licenses</button>
+    <dialog class="home-terms" aria-labelledby="privacy-title">
+      <h2 id="privacy-title">Privacy &amp; licenses</h2>
+      <h3>On this device</h3>
+      <p>The viewer opens and edits houses in your browser. It stores recent houses, notes and settings here. Clearing site data can remove these copies.</p>
+      <h3>When you share</h3>
+      <p>You decide what to send to an AI service or another person. Review files, prompts and photos first. You are responsible for what you share. Voice input can use your browser’s speech service.</p>
+      <h3>Software licenses</h3>
+      <p>The following components use the MIT license.</p>
+      <a href="./build/THREE-LICENSE.txt" target="_blank" rel="noopener">Three.js</a>
+      <a href="./build/puttypng-LICENSE.txt" target="_blank" rel="noopener">PuttyPNG</a>
+      <form method="dialog"><button type="submit" autofocus>Done</button></form>
+    </dialog>
     <div class="home-share">
       <button type="button" data-home="share" title="Copy viewer link" aria-label="Copy GitHub Pages link">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg>
@@ -226,12 +239,12 @@ Check dimensions, access, evidence and important visual details. For a short nam
       <legend>Horizontal turn speed</legend>
       <label class="speed">
         <span data-icon="portrait">Portrait</span>
-        <input type="range" name="portrait" min="0.5" max="2" step="0.1" aria-label="Portrait turn speed">
+        <input type="range" name="portrait" min="0.5" max="3" step="0.1" aria-label="Portrait turn speed">
         <output class="num"></output>
       </label>
       <label class="speed">
         <span data-icon="landscape">Landscape</span>
-        <input type="range" name="landscape" min="0.5" max="2" step="0.1" aria-label="Landscape turn speed">
+        <input type="range" name="landscape" min="0.5" max="3" step="0.1" aria-label="Landscape turn speed">
         <output class="num"></output>
       </label>
     </fieldset>

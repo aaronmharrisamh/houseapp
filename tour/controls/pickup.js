@@ -1,3 +1,4 @@
+import { draggableRibbon } from './buttons.js';
 import { isObject } from '../shared/placement.js';
 import { FOOT } from '../shared/kit.js';
 import { editable, showOriginal } from '../navigation/installed.js';
@@ -11,6 +12,38 @@ const LIFT = .16;
 const clamp = (v,min,max) => Math.max(min,Math.min(v,max));
 const ease = t => t*t*(3-2*t);
 const directions = [['Move left',-1,0],['Move right',1,0],['Move away',0,1],['Move closer',0,-1]];
+
+// Reserve the 65 px spoke, 24 px button radius and a little space for focus.
+// If a panel covers the projection, the closest free point lies on a panel edge.
+function floatingCenter(point,panels) {
+  const pad = 96, w = innerWidth, h = innerHeight;
+  const left = pad, right = w-pad;
+  const bottom = Math.max(h/2,h-pad), top = Math.min(56+pad,bottom);
+  const x = clamp((1+point.x)*w/2,left,right);
+  const y = clamp((1-point.y)*h/2,top,bottom);
+  const bounds = panels.map(panel=>panel.getBoundingClientRect()).filter(r=>r.width && r.height);
+  const overlaps = (r,cx,cy) => cx>r.left-pad && cx<r.right+pad && cy>r.top-pad && cy<r.bottom+pad;
+  if (!bounds.some(r=>overlaps(r,x,y))) return [x,y];
+
+  const xs = [x], ys = [y];
+  for (const r of bounds) {
+    xs.push(r.left-pad,r.right+pad);
+    ys.push(r.top-pad,r.bottom+pad);
+  }
+  // The ribbon comes first. On very short screens avoid it even if every
+  // available spot overlaps another panel.
+  let best = [x,y], score = Infinity;
+  for (const cx of xs) for (const cy of ys) {
+    if (cx<left || cx>right || cy<top || cy>bottom || overlaps(bounds[0],cx,cy)) continue;
+    const blocked = bounds.some(r=>overlaps(r,cx,cy));
+    const cost = Math.hypot(cx-x,cy-y) + (blocked ? w+h : 0);
+    if (cost<score) {
+      best = [cx,cy];
+      score = cost;
+    }
+  }
+  return best;
+}
 
 export class Pickup {
   constructor(mobile) {
@@ -34,7 +67,11 @@ export class Pickup {
     this.box.append(dock);
     this.axes = document.createElement('div');
     this.axes.className = 'axes';
-    this.box.append(this.axes);
+    this.axes.setAttribute('role','group');
+    this.axes.setAttribute('aria-label','Move and rotate furniture');
+    this.propertiesButton = this.button('Properties','settings',()=>this.properties());
+    dock.firstChild.after(this.propertiesButton);
+    this.resetRibbon=draggableRibbon(dock,'furniture');
     this.keys = [...directions,['Rotate',0,0]].map(([title,x,y])=>{
       const rotate = !x && !y;
       const b = this.button(title,rotate ? 'turnPiece' : 'stepArrow',e=>{
@@ -69,9 +106,21 @@ export class Pickup {
     });
   }
 
+  layout(compact) {
+    // Keep the same five buttons, including precision settings, across resizes.
+    this.compact = compact;
+    if (compact) this.propertiesButton.after(this.axes);
+    else this.box.append(this.axes);
+    this.dockLeft = undefined;
+    this.dock.classList.remove('left');
+    this.resetRibbon();
+    this.axes.hidden = false;
+    this.axes.style.removeProperty('transform');
+  }
+
   clearPress() {
     if (!this.press) return;
-    clearTimeout(this.press.timer);
+    this.press.timer();
     this.press = null;
     this.tour.ui.mobile.ring.hidden = true;
   }
@@ -106,7 +155,7 @@ export class Pickup {
     return b;
   }
 
-  start(hit) {
+  start(hit,pointerId) {
     const {tour} = this, {mover,ui,items} = tour;
     if (mover.hold || items.hidden || (!hit?.item && !hit?.piece)) return false;
     let item = hit.item;
@@ -127,11 +176,20 @@ export class Pickup {
     this.liftedAt = performance.now();
     this.receipt?.();
     this.dockLeft = undefined;
+    this.dock.setAttribute('aria-label',item.kind.name+' controls');
     ui.choose(null);
+    this.contact=hit;
     const hold = this.active = mover.take(item,hit);
     hold.manual = hold.started = true;
     this.mask ??= new Intersections();
     this.mask.attach(tour.scene, hold.family);
+    if (pointerId !== undefined) {
+      this.direct={id:pointerId};
+      hold.direct=true;
+      this.lift(.38);
+      sound('tap');
+      return true;
+    }
     this.halfStep = this.halfTurn = false;
     this.syncSteps();
     this.parts = ui.furnitureParts(item);
@@ -140,6 +198,7 @@ export class Pickup {
     this.action.hidden = !item.kind.moves && !this.parts.length;
     this.action.title = title;
     this.action.setAttribute('aria-label',title);
+    this.resetRibbon();
     this.box.hidden = false;
     this.dismissTips = innerHeight > 460 ? ui.toasts.tips('move',[
       ['stepArrow','Move one width or length. Hold an arrow for half steps.'],
@@ -151,6 +210,22 @@ export class Pickup {
     this.step();
     sound('tap');
     return true;
+  }
+
+  follow(event) {
+    const {controls,mover}=this.tour;
+    controls.track(event);
+    this.direct.moved=true;
+    mover.follow();
+    this.lift(.38);
+  }
+
+  release(event) {
+    const {item,from}=this.active;
+    if(event.type==='pointerup' && this.direct.moved)this.follow(event);
+    const changed=item.turn!==from.turn || item.at.some((v,i)=>Math.abs(v-from.at[i])>.001);
+    const cancel=event.type!=='pointerup' || !this.active.good || !changed;
+    if(!this.end(cancel))this.end(true);
   }
 
   lift(height = LIFT) {
@@ -186,10 +261,56 @@ export class Pickup {
     this.lift();
   }
 
+  // Project the real support rectangle through the current camera. This
+  // overlay has no scene geometry, pick targets or exported house data.
+  guideAt(hold,height) {
+    const {camera,toWorld}=this.tour, {item,good}=hold;
+    const {x,y,w,d,u:[a,b]}=boxOf(item,item.at,item.turn);
+    const [low,high]=item.shape.box.z;
+    const z=item.at[2]+low;
+    const point=(r,s,h)=>{
+      const v=toWorld(x+a*r-b*s,y+b*r+a*s,z+h).project(camera);
+      if(v.z>1 || v.z< -1)return null;
+      return [(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2];
+    };
+    const wall=item.kind.on==='wall', ceiling=item.kind.on==='ceiling';
+    const base=ceiling?high-low:0;
+    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>
+      wall ? point(i*w,0,j<0?0:high-low) : point(i*w,j*d,base));
+    const center=point(0,0,base);
+    const tip=point(0,0,base+(ceiling?-1:1)*(height+Math.min(1.5,Math.max(.36,(high-low)*.45))));
+    if(!this.guide) {
+      const svg=this.guide=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.id='drop-guide';
+      svg.setAttribute('aria-hidden','true');
+      svg.innerHTML='<polygon/><path stroke-dasharray="4 6"/><g><circle r="10"/><path d="M-5 0H5M0 -5V5"/></g>';
+    }
+    const svg=this.guide;
+    if(!svg.isConnected)document.body.append(svg);
+    svg.toggleAttribute('hidden',!center || !tip || corners.includes(null));
+    if(svg.hasAttribute('hidden'))return;
+    svg.classList.toggle('blocked',!good);
+    svg.firstChild.setAttribute('points',corners.join(' '));
+    svg.children[1].setAttribute('d','M'+center+' L'+tip);
+    svg.lastChild.setAttribute('transform','translate('+center+')');
+  }
+
   step() {
-    if (!this.active) return;
-    const {item} = this.active, {camera,toWorld,items,controls} = this.tour;
+    if (!this.active) {
+      const {mover,toolbox,controls}=this.tour;
+      const hold=mover.hold;
+      if (hold?.started && !hold.preview && toolbox.chosen==='move' && controls.grab?.started && !controls.grab.over) {
+        this.guideAt(hold,0);
+      } else if(this.guide?.isConnected)this.guide.remove();
+      return;
+    }
+    const {item} = this.active, {items,controls} = this.tour;
     const now = performance.now();
+    if (this.direct) {
+      if(this.direct.moved && this.tour.mover.follow())this.lift(.38);
+      this.guideAt(this.active,.38);
+      return;
+    }
     if (this.motion) {
       const f = clamp((now-this.motion.start)/this.motion.duration,0,1);
       const pose = this.motion.position(ease(f));
@@ -203,24 +324,38 @@ export class Pickup {
       const height = LIFT + (this.reduced.matches ? 0 : .045*Math.sin((now-this.liftedAt)*Math.PI/1150));
       if (height !== this.height) this.lift(height);
     }
+    if (!this.compact || this.dockLeft === undefined) this.positionButtons(item);
+    this.axes.style.setProperty('--heading', (item.turn+controls.yaw)+'deg');
+  }
+
+  positionButtons(item) {
+    const {camera,toWorld} = this.tour;
     const {x,y} = boxOf(item,item.at,item.turn);
     const [lo,hi] = item.shape.box.z;
-    const center = toWorld(x,y,item.at[2]+LIFT+lo+(hi-lo)*.36);
-    const depth = -center.clone().applyMatrix4(camera.matrixWorldInverse).z;
-    this.axes.hidden = depth <= .05;
+    // Follow the animated pose and camera, keeping the idle bob out of the hit targets.
+    const center = toWorld(x,y,item.at[2]+LIFT+lo+(hi-lo)*.36).project(camera);
+    if (this.compact) {
+      // Choose the free side once so repeated taps stay in the same place.
+      this.dockLeft = center.x > 0;
+      this.dock.classList.toggle('left',this.dockLeft);
+      return;
+    }
+    this.axes.hidden = !(center.z>=-1 && center.z<=1);
     if (this.axes.hidden) return;
-    const p = center.project(camera), w = innerWidth, h = innerHeight;
-    // Pick the less crowded side once. Crossing the center of the screen
-    // during a step must never swap Cancel and Accept under the finger.
-    this.dockLeft ??= p.x>0;
-    const cx = clamp((1+p.x)*w/2,this.dockLeft ? 190 : 112,w-(this.dockLeft ? 112 : 190));
-    const cy = clamp((1-p.y)*h/2,Math.min(276,h*.57),h-128);
-    this.dock.style.left = (cx+(this.dockLeft ? -142 : 142))+'px';
-    // At phone landscape heights the header and five buttons share 320 px.
-    this.dock.style.top = (h <= 460 ? h/2+25 : clamp(cy,212,h-152))+'px';
-    // Keep the circles on the furniture axes as the item or the camera turns.
-    this.axes.style.transform = 'translate('+Math.round(cx)+'px,'+Math.round(cy)+'px)';
-    this.axes.style.setProperty('--heading', (item.turn+controls.yaw)+'deg');
+    this.panels ??= [this.dock,...document.querySelectorAll('#toolbox, #plan, #stack, .measure-bar, .drop, #toasts')];
+    const [cx,cy] = floatingCenter(center,this.panels);
+    this.axes.style.transform = 'translate('+cx+'px,'+cy+'px)';
+  }
+
+  properties() {
+    if (!this.active) return;
+    this.finishMotion();
+    const {item,from} = this.active;
+    const original = this.source && item.turn === from.turn && item.at.every((v,i)=>v===from.at[i]) ? this.source : null;
+    const hit = {...this.contact};
+    if (!this.end(!!original)) return;
+    // Inspecting or copying an installed piece must not replace the original.
+    this.tour.ui.menu.properties(original ?? item, {...hit,item:original ? null : item,piece:original});
   }
 
   operate() {
@@ -357,9 +492,10 @@ export class Pickup {
     this.notice?.();
     this.dismissTips?.();
     this.mask.clear();
+    this.guide?.remove();
     this.box.hidden = true;
     this.active = null;
-    this.parts = null;
+    this.parts = this.contact = this.direct = null;
     if (cancel && this.source) {
       items.remove(change.item,true);
       showOriginal(this.source,!items.hidden,false);

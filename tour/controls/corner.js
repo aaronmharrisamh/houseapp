@@ -39,7 +39,7 @@ export class Corner {
     const count = document.createElement('strong');
     const label = document.createTextNode('Doors Checked ');
     this.progress.append(icon('door'), label, count);
-    this.feedback = button(() => tour.feedback.open());
+    this.feedback = button(() => { tour.ui.setMeasure(false); tour.feedback.open(); });
     this.feedback.id = 'ai-feedback';
     name(this.feedback, 'feedback', 'AI Feedback');
     this.feedback.setAttribute('aria-keyshortcuts', 'N');

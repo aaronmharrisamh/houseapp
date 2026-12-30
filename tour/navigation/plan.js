@@ -25,7 +25,12 @@ export class FloorPlan {
       parent.append(b);
       return b;
     };
-    const jump=room=>{this.held=null;return onRoom(room);};
+    const jump=room=>{
+      const moved=onRoom(room);
+      if(moved)this.held=this.previewLevel=null;
+      this.onVisit?.(moved);
+      return moved;
+    };
     this.jump = jump;
     const modes=document.createElement('div');
     modes.className='segments map-modes';
@@ -72,7 +77,17 @@ export class FloorPlan {
         const d=[room.poly,...room.floorHoles??[]].map(poly=>'M'+poly.map(([x,y])=>x+','+(-y)).join('L')+'Z').join('');
         const shape = node('path', { d, 'fill-rule':'evenodd',class: room.closed ? 'closed' : 'room' }, svg);
         node('title', {}, shape).textContent = room.name;
-        if (!room.closed) shape.addEventListener('click', () => jump(room));
+        if (!room.closed) {
+          shape.setAttribute('role','button');
+          shape.setAttribute('aria-label',room.name);
+          shape.setAttribute('tabindex','0');
+          shape.addEventListener('click', () => jump(room));
+          shape.onkeydown = e => {
+            if (!['Enter',' '].includes(e.key)) return;
+            e.preventDefault();
+            if (!e.repeat) jump(room);
+          };
+        }
         room.shape = shape;
       }
       const flights=stairLines(this.stairs,level);

@@ -115,9 +115,10 @@ export class Interface {
       }
       const hit = controls.pick(e, { glass: !tour.toolbox.moving });
       const door = pressedDoor ?? tour.scare.doorBelow ?? hit?.door;
-      this.choose(grab?.item ?? null);
+      const editing=tour.toolbox.moving && (hit?.item || hit?.piece);
+      this.choose(grab?.item ?? (editing ? hit.item : null));
       if (door) return this.operate(door);
-      if (this.offerAction(hit) || grab) return;
+      if (this.offerAction(hit) || grab || editing) return;
       if (await controls.goBelow(e)) { sound('go'); this.guide.update(); }
     };
     controls.onPress = e => this.mobile?.active && e.pointerType === 'touch' ? null : this.press(e);
@@ -418,6 +419,7 @@ export class Interface {
       controls.pitch += (-5 - controls.pitch) * Math.min(1, seconds * 2);
       if (this.time > 11.5) (this.stop + 1 < this.stops.length ? this.goStop(this.stop + 1) : this.endTour());
     }
+    if (this.mobile?.active) this.mobile.viewMotion(seconds);
     this.lens.step();
     this.facts();
     this.measure.draw();

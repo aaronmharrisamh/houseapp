@@ -149,7 +149,7 @@ export class Mover {
     const ray = this.picker.ray;
     ray.setFromCamera(new THREE.Vector2(...controls.spot()), controls.camera);
     const place = this.find(hold, ray.ray.origin, ray.ray.direction);
-    if (!place) { if (hold.preview) hold.good = false; return false; }
+    if (!place) { if (hold.preview || hold.direct) hold.good = false; return false; }
     const { at, turn, good } = place, { item } = hold;
     hold.good = good;
     if (good) hold.last = { at: [...at], turn };
@@ -194,11 +194,12 @@ export class Mover {
     t = Math.min(t, limit);
     x = origin.x / FOOT + direction.x / FOOT * t + off[0]; y = -origin.z / FOOT - direction.z / FOOT * t + off[1];
     const result = this.settle(item, x, y, hold.want, hold.family);
-    if (hold.preview && result.good) {
+    if ((hold.preview || hold.direct) && result.good) {
       // The floor plane can continue behind a wall or under a staircase.
       // Reject hidden drops so the preview cannot disappear on release.
       const surface = this.picker.cast(origin, direction, { skip: hold.family, far: t });
       if (surface && surface.feet[2] > result.at[2] + .28) result.good = false;
+      if (hold.direct && down*high<=0) result.good=false;
     }
     return result;
   }
